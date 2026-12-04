@@ -157,6 +157,14 @@ Vedi STRUCTS.md. Riferimenti rapidi (4.0.1):
   Calamaro nella cella 5), G0-G18 (modello del calamaro davanti alla camera per gli slot 4-7: oggetto 0x4c8 -> 0x630, Ext a +0x4c8),
   E4 (effetti del Lakitu). Tutti confermati dall'utente a 5-6 giocatori in Eden. Restano: punto 5 (kart invisibile) da riprovare dopo M
   (se persiste: 0x16d500 e Vehicle+0xac, decisione D1); conferma sulla console; 7-8P.
+  Console (4 dic sera, release 20d1edc): effetti 5-8 ok secondo l'utente. **Nuovo bug trovato sulla console e corretto (commit b0722a9)**
+  [VERIFICATO in Eden, sanitizer 0 arresti]: pausa di P5/P6 -> "Abbandona" -> dialogo "Vuoi davvero abbandonare?" (pagina Dialog id 7,
+  proprietario Dialog+0x1e4 = pausa+0x3d4 = pauser) senza input. Tre limiti a 4: lettura cursore 0x8b0084 (pad 0..3: pause8::Owner esteso
+  al Dialog), maschera dei pulsanti 0x8000000f dal ctor 0x8ad8d4 (bit del proprietario aggiunto a 0x49dc50/0x49dd5c, dopo gli
+  `orr #0x80000000` e prima dell'attivazione 0x8af3f4), riattivazione degli slot all'ingresso 0x8afdd0 (slot i col pad i: lo slot 0 provato
+  solo col pad 0 -> stato 2, selettore assente; Cur8ActivateHook prova anche il pad del proprietario). Frecce del cursore nel colore del
+  proprietario (frame 7..10), di nuovo gialle alla chiusura del Dialog. Provato in Eden con P5 (No/Si'); P6 e P1 da riconfermare.
+  In una prova e' ricomparsa la dominante colorata intermittente (rossa, vedi sotto), non nella successiva.
 - **Lettura GPU non mappata: comportamento del gioco originale in Eden (chiuso 5-6 nov)**. `Unmapped Device ReadBlock` (4 KiB) una volta per
   sessione al caricamento di una scena di gara (prima partenza o 3a-4a gara), **anche senza mod** (0x36A6A000; con la mod 0x3CE65000/0x3CE05000,
   layout diverso). Log del driver (Service.NVDRV:Debug, step8_data (dati non pubblicati)/eden_log_nvdrv_lettura_20261105.txt): il gioco smappa/libera in blocco
