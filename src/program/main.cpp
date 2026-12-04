@@ -4364,6 +4364,15 @@ HOOK_DEFINE_TRAMPOLINE(CharselEnterHook) {               /* 0x4b74a4 (vt77 onEnt
             if (multi) *(int32_t*)(page + 0x8c0) = p4::one ? 8 : 4;          /* 0x4bcc70: Multi = 4 */
             *(uint8_t**)(page + 0xce8) = p4::one ? p4::Names() : *(uint8_t**)(page + 0x728);
         }
+        {   /* step 9: il toggle Y (0x51cdac) legge [entry+0x200]+0x394 senza controllo: misura per i locali 0..7 */
+            static int nlog; if (nlog < 6) { nlog++;
+                uint8_t* e[8]; for (int i = 0; i < 8; i++) e[i] = i < n ? aid8::GpOf(i) : nullptr;
+                Logging.Log("[mk8dx-8p] aiuti8: N=%d entry+0x200 = %p %p %p %p | %p %p %p %p", n,
+                            e[0] ? *(void**)(e[0] + 0x200) : (void*)-1, e[1] ? *(void**)(e[1] + 0x200) : (void*)-1,
+                            e[2] ? *(void**)(e[2] + 0x200) : (void*)-1, e[3] ? *(void**)(e[3] + 0x200) : (void*)-1,
+                            e[4] ? *(void**)(e[4] + 0x200) : (void*)-1, e[5] ? *(void**)(e[5] + 0x200) : (void*)-1,
+                            e[6] ? *(void**)(e[6] + 0x200) : (void*)-1, e[7] ? *(void**)(e[7] + 0x200) : (void*)-1); }
+        }
         sel8::round = (!p4::one && sel8::TwoRounds()) ? 1 : 0; padui::round2 = false;
         if (p4::one) cur8::SetWide(page, true, n);                           /* prima di Orig: ciclo cursori 0x4b7af0 a 8 slot */
         Orig(page);
@@ -4772,16 +4781,7 @@ HOOK_DEFINE_TRAMPOLINE(CursorPollHook) {                   /* 0x8b0084: 0x8b00e0
 HOOK_DEFINE_TRAMPOLINE(BtnScanHook) {                      /* 0x8b4038: scanner tasti, pad 0..4 srotolati -> anche 5..7 */
     static void Callback(uint8_t* s) {
         uint8_t* page = *(uint8_t**)(s + 0x10); uint8_t* ctl = *(uint8_t**)(s + 0x18);
-        /* step 7: pulsanti aiuti L_SwitchBtn (controllo a obj+0x30, vtable 0x1285598, giocatore a obj+0xc8): la maschera +0x58
-           nasce 0x8000000f e viene ristretta a 1<<i solo per i < 4 -> per i giocatori 5-8 resta 0x80000000 (nessun pad) */
-        if (!page && ctl && view8::split && *(uintptr_t*)ctl == mk8dx::Base() + 0x1285598) {
-            uint32_t& m = *(uint32_t*)(ctl + 0x58);
-            int pl = *(int32_t*)(ctl - 0x30 + 0xc8);
-            if (pl >= 4 && pl < 8 && !(m & 0xff)) {
-                m |= 1u << pl;
-                static int nlog; if (nlog++ < 12) Logging.Log("[mk8dx-8p] P6: pulsante aiuti %p del giocatore %d, maschera -> 0x%x", ctl, pl + 1, m);
-            }
-        }
+        /* la maschera dei pulsanti aiuti L_SwitchBtn dei giocatori 5-8 e' ora corretta alla fonte (AidBtnMaskHook 0x51c388) */
         Orig(s);
         if (!padui::active8) return;
         for (int i = 5; i < 8; i++) {
@@ -4792,6 +4792,29 @@ HOOK_DEFINE_TRAMPOLINE(BtnScanHook) {                      /* 0x8b4038: scanner 
     }
 };
 
+/* step 9 (step9_aiuti_selezione.md): gli aiuti L/Y/R sono controlli L_SwitchBtn; l'input del giocatore i arriva solo se il bit i e'
+   acceso nella maschera del controllo (obj+0x88) e in quella della pagina proprietaria (+0x1a8). Il gioco le limita a 4:
+   S1 onCreate 0x51c110 restringe obj+0x88 a 1<<i con una catena srotolata per i = 0..3 (per i >= 4 resta 0x80000000);
+   S2 onCreate CharaParts 0x4be8d0 da' alla pagina i bit dei pannelli L_Name con `cmp w20,#3` (0xf per qualunque n > 3). */
+HOOK_DEFINE_INLINE(AidBtnMaskHook) {                       /* S1 0x51c388 `add x21,x19,#0x108`: confluenza dopo `str w8,[x19,#0x88]` */
+    static void Callback(exl::hook::InlineCtx* ctx) {
+        uint8_t* o = (uint8_t*)ctx->X[19]; if (!o) return;
+        int32_t pl = *(int32_t*)(o + 0xc8);
+        if (pl < 4 || pl >= 8) return;
+        uint32_t& m = *(uint32_t*)(o + 0x88);
+        m = (m & ~0xffu) | (1u << pl);                                          /* come i rami 0..3 */
+        static int nlog; if (nlog < 24) { nlog++; Logging.Log("[mk8dx-8p] aiuti8: L_SwitchBtn %p giocatore %d tipo %d maschera 0x%x", o, pl + 1, *(int32_t*)(o + 0xcc), m); }
+    }
+};
+HOOK_DEFINE_INLINE(AidPageMaskHook) {                      /* S2 0x4beeec `str w8,[x19,#0x1a8]` (x19 = CharaParts, w20 = n pannelli) */
+    static void Callback(exl::hook::InlineCtx* ctx) {
+        uint32_t n = ctx->W[20];
+        if (n <= 4 || n > 8) return;
+        ctx->W[8] |= (1u << n) - 1;                                             /* un bit per pannello, come per n = 1..3 */
+        uint8_t* pg = (uint8_t*)ctx->X[19];
+        Logging.Log("[mk8dx-8p] aiuti8: CharaParts 0x%x +0x1a8 = 0x%x (L_Name %u)", pg ? *(int32_t*)(pg + 0xe8) : -1, ctx->W[8], n);
+    }
+};
 HOOK_DEFINE_TRAMPOLINE(AidsSaveHook) {                     /* 0x3fe040(cfg+0x1fa4): salvataggio aiuti per i < *field */
     static void Callback(int32_t* field) {
         int32_t n = *field;
@@ -5235,6 +5258,11 @@ extern "C" void exl_main(void* x0, void* x1) {
     if (*reinterpret_cast<uint32_t*>(base + 0x3fe040) == 0xd10283ff) AidsSaveHook::InstallAtOffset(0x3fe040);
     else Logging.Log("[mk8dx-8p] step7: parola inattesa a 3fe040, salvataggio aiuti 5-8 NON protetto");
     if (*reinterpret_cast<uint32_t*>(base + 0x50efa8) == 0xfc1e0fe8) RaceViewSideHook::InstallAtOffset(0x50efa8);
+    if (*reinterpret_cast<uint32_t*>(base + 0x51c388) == 0x91042275 && *reinterpret_cast<uint32_t*>(base + 0x51c384) == 0xb9008a68
+        && *reinterpret_cast<uint32_t*>(base + 0x4beeec) == 0xb901aa68 && *reinterpret_cast<uint32_t*>(base + 0x4beee8) == 0x1a898108) {
+        AidBtnMaskHook::InstallAtOffset(0x51c388);
+        AidPageMaskHook::InstallAtOffset(0x4beeec);
+    } else Logging.Log("[mk8dx-8p] aiuti8: parole inattese, aiuti P5-P8 in selezione NON attivati");
     if (*reinterpret_cast<uint32_t*>(base + 0x548024) == 0x9100c2e8 && *reinterpret_cast<uint32_t*>(base + 0x548020) == 0x97ff20cf
         && *reinterpret_cast<uint32_t*>(base + 0x510a68) == 0x320003e1 && *reinterpret_cast<uint32_t*>(base + 0x510a6c) == 0x370008d9
         && *reinterpret_cast<uint32_t*>(base + 0x510e38) == 0x2a080323) {

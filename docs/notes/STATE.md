@@ -148,6 +148,10 @@ Vedi STRUCTS.md. Riferimenti rapidi (4.0.1):
   **HUD 5-6P corretto (4 dic)** [VERIFICATO in Eden]: RaceViewSideHook slot 0 e ItemBoxSideHook W25 = 0 per tutte le celle con split 6.
   Screenshot 6P 14:51 (a 1280x720): cella 1 monete x 41 y 325, posizione x 327-390, riquadro di P5 (87,60): entro 3 px dal riferimento.
   5P e 4P provati dall'utente: ok (4P invariato).
+  **Aiuti P5-P8 in selezione corretti (4 dic)** [VERIFICATO in Eden col sanitizer, 0 arresti]: AidBtnMaskHook 0x51c388 (S1) e
+  AidPageMaskHook 0x4beeec (S2), tolto il ramo aiuti di BtnScanHook. Log: 24 pulsanti con maschera 1<<pl, pagina 0x12 +0x1a8 =
+  0x800000ff; entry+0x200 non nullo per P5/P6 nel menu (tasto Y sicuro). Utente: aiuti di tutti e 6 in selezione kart, pausa, ritorno in
+  selezione, 4P invariato; aid8 salvati/caricati (R di P5 cambiato in pausa -> 2).
 - **Lettura GPU non mappata: comportamento del gioco originale in Eden (chiuso 5-6 nov)**. `Unmapped Device ReadBlock` (4 KiB) una volta per
   sessione al caricamento di una scena di gara (prima partenza o 3a-4a gara), **anche senza mod** (0x36A6A000; con la mod 0x3CE65000/0x3CE05000,
   layout diverso). Log del driver (Service.NVDRV:Debug, step8_data (dati non pubblicati)/eden_log_nvdrv_lettura_20261105.txt): il gioco smappa/libera in blocco
