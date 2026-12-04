@@ -132,7 +132,7 @@ Vedi STRUCTS.md. Riferimenti rapidi (4.0.1):
   "Main" a 8 viste anche con tipo scena 1, order8 attivo con m3d8::shown. Sonda m3d8::Probe nella selezione (frame 90/600, solo log).
 
 ## Problemi aperti
-- **Bug di P5/P6 sulla console (segnalati il 4 dic 2026, gare a 5-6, solo giocatori 5 e 6; P1-P4 normali)** [da analizzare]:
+- **Bug di P5/P6 sulla console (segnalati il 4 dic 2026, gare a 5-6, solo giocatori 5 e 6; P1-P4 normali)** [corretti in Eden 1-4, 6, 7; aperto 5]:
   1. derapate senza effetti (scintille); 2. scia (slipstream) dietro a un altro kart non visibile; 3. Pallottolo Bill senza fuoco;
   4. Calamaro: lo schermo non si macchia di nero; 5. kart di P5/P6 ogni tanto invisibile (forse al lancio del Calamaro);
   6. HUD "invertito" (elemento e cella da ricostruire con una prova); 7. aiuti nella selezione personaggi che non cambiano
@@ -152,6 +152,11 @@ Vedi STRUCTS.md. Riferimenti rapidi (4.0.1):
   AidPageMaskHook 0x4beeec (S2), tolto il ramo aiuti di BtnScanHook. Log: 24 pulsanti con maschera 1<<pl, pagina 0x12 +0x1a8 =
   0x800000ff; entry+0x200 non nullo per P5/P6 nel menu (tasto Y sicuro). Utente: aiuti di tutti e 6 in selezione kart, pausa, ritorno in
   selezione, 4P invariato; aid8 salvati/caricati (R di P5 cambiato in pausa -> 2).
+  **Effetti 5-8 (4 dic)** [VERIFICATO in Eden, sanitizer 0 arresti; piano step9_piano_effetti.md, Calamaro step9_calamaro.md]:
+  maschera di vista del kart M 0x16d500 (fuoco del Pallottolo Bill), E1-E3c (scintille delle derapate, scia), E3d/A1/A2/G14 (macchie del
+  Calamaro nella cella 5), G0-G18 (modello del calamaro davanti alla camera per gli slot 4-7: oggetto 0x4c8 -> 0x630, Ext a +0x4c8),
+  E4 (effetti del Lakitu). Tutti confermati dall'utente a 5-6 giocatori in Eden. Restano: punto 5 (kart invisibile) da riprovare dopo M
+  (se persiste: 0x16d500 e Vehicle+0xac, decisione D1); conferma sulla console; 7-8P.
 - **Lettura GPU non mappata: comportamento del gioco originale in Eden (chiuso 5-6 nov)**. `Unmapped Device ReadBlock` (4 KiB) una volta per
   sessione al caricamento di una scena di gara (prima partenza o 3a-4a gara), **anche senza mod** (0x36A6A000; con la mod 0x3CE65000/0x3CE05000,
   layout diverso). Log del driver (Service.NVDRV:Debug, step8_data (dati non pubblicati)/eden_log_nvdrv_lettura_20261105.txt): il gioco smappa/libera in blocco
@@ -331,6 +336,8 @@ Finestra varianti P5-P8 (6 nov): il riquadro restava dopo la scelta del costume 
 verificato in Eden. Difetto grafico intermittente rivisto in 8P (viola, step8_data (dati non pubblicati)/viola_8p_*.png): anello
 descrittori sano (0 falliti, col debugger), sparisce alla gara successiva.
 Prossimi passi, da concordare con l'utente:
+0. (4 dic) Bug P5/P6: provare sulla console la build con gli effetti 5-8 (derapate, scia, Pallottolo Bill, Calamaro, Lakitu, HUD, aiuti) e
+   verificare se il kart invisibile (punto 5 dei Problemi aperti) si ripresenta.
 1. Issue dei tester: smistarle; per i crash su console servono il `.log` di `/atmosphere/crash_reports/` (X03..X07) e il numero di giocatori.
 2. Regressione in Eden della build release (MK8DX_LOG=0) col sanitizer: verificato solo l'avvio (e' la build che scaricano tutti; la
    build con log del commit 2fe8522 e' stata provata il 6 nov sera).
