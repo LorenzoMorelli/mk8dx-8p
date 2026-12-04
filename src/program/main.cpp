@@ -2360,8 +2360,6 @@ HOOK_DEFINE_TRAMPOLINE(Cur8ActivateHook) {                 /* 0x8afdd0: attiva g
                 *(int32_t*)(c + 0x28) = 1;
                 mk8dx::Fn<bool (*)(uint8_t*, int, int, int, int, int)>(0x8af3f4)(c, p, *(int32_t*)(c + 0x30), 0, 1, 0);
                 if (*(int32_t*)(c + 0x28) == 1) *(int32_t*)(c + 0x28) = 2;
-                static int n; if (n++ < 8) Logging.Log("[mk8dx-8p] dialog8: slot 0 attivato per P%d sulla pagina 0x%x: stato %d idx %d", p + 1,
-                                                       *(int32_t*)(*(uint8_t**)(c + 8) + 0xe8), *(int32_t*)(c + 0x28), *(int32_t*)(c + 0x30));
             }
         if (int s = cur8::CwSlot(c); s >= 4 && *(int32_t*)(c + 0x10) && *(int32_t*)cur8::Slot(c, 0) == 2)    /* passo 7 (b): finestra varianti 4..7 */
             cur8::AsWide(c, s, [&] { uint8_t* sv = cur8::Slot(c, s); *(int32_t*)sv = 1; cur8::cwAct++;
@@ -3348,16 +3346,12 @@ HOOK_DEFINE_TRAMPOLINE(FooterOwner8Hook) {                  /* 0x4c9b50 a9be4ff4
         if (uint8_t* b = *(uint8_t**)(f + 0x2a0)) m[1] = (uint32_t*)(b + 0x88);
         if (uint8_t* b = *(uint8_t**)(f + 0x2a8)) m[2] = (uint32_t*)(b + 0x88);
         for (uint32_t* x : m) if (x) *x = (*x & ~0x10u) | 0x100u;
-        Logging.Log("[mk8dx-8p] footer8: footer %p da main+%lx al pad tocco 8: 1a8=%x OK 88=%x Indietro 88=%x", f,
-                    (uintptr_t)__builtin_return_address(0) - mk8dx::Base(), *m[0], m[1] ? *m[1] : 0, m[2] ? *m[2] : 0);
     }
 };
 HOOK_DEFINE_TRAMPOLINE(SelEventDiagHook) {               /* 0x4bbd18 vt92 selezione (pagina, evento): diagnosi P8 (solo log) */
     static void Callback(uint8_t* page, uint8_t* ev) {
         uint32_t p = ev ? *(uint32_t*)(ev + 0x2c) : 99;
         static int n;
-        if (ev && *(int32_t*)(ev + 0x8) == 0x64) { static int m; if (m++ < 16)       /* footer8: OK del footer (0x4bbd58 -> A sul pad di +0x900) */
-            Logging.Log("[mk8dx-8p] footer8: evento OK del footer tipo=%d pad=%u pagina+0x900=%d", *(int32_t*)(ev + 0x28), p, *(int32_t*)(page + 0x900)); }
         if (p >= 4 && p < 8 && n < 120) { n++; int32_t* q = (int32_t*)(page + 0xa28);
             Logging.Log("[mk8dx-8p] P8diag: evento id=%d tipo=%d slot=%u (stato slot %d) pagina=%x", *(int32_t*)(ev + 0x8), *(int32_t*)(ev + 0x28), p,
                         q[2 * p], *(int32_t*)(page + 0xe8)); }
@@ -4777,10 +4771,6 @@ HOOK_DEFINE_INLINE(DialogOwnerBtn8Hook) {                  /* 0x49dc50 / 0x49dd5
         for (int off = 0x15d0; off <= 0x15f8; off += 8)
             if (uint8_t* b = *(uint8_t**)(dg + off)) *(uint32_t*)(b + 0x88) |= 1u << o;
         pause8::TintCursor0(7 + (o - 4));
-        uint8_t* cur = *(uint8_t**)(dg + 0x1b0);
-        static int n; if (n++ < 8) Logging.Log("[mk8dx-8p] dialog8: proprietario P%d tipo %d 1a8=%x pulsanti 88=%x/%x cursore slot0 stato %d idx %d", o + 1,
-            *(int32_t*)(dg + 0x1dc), *(uint32_t*)(dg + 0x1a8), *(uint8_t**)(dg + 0x15d0) ? *(uint32_t*)(*(uint8_t**)(dg + 0x15d0) + 0x88) : 0,
-            *(uint8_t**)(dg + 0x15d8) ? *(uint32_t*)(*(uint8_t**)(dg + 0x15d8) + 0x88) : 0, cur ? *(int32_t*)(cur + 0x28) : -1, cur ? *(int32_t*)(cur + 0x30) : -1);
     }
 };
 HOOK_DEFINE_TRAMPOLINE(CursorPollHook) {                   /* 0x8b0084: 0x8b00e0(cur, 0..3) srotolato -> anche il pauser >= 4 */
