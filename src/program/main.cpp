@@ -4852,6 +4852,127 @@ HOOK_DEFINE_TRAMPOLINE(KartViewMask8Hook) {               /* M 0x16d500 `stp x24
                                                         *(int32_t*)(veh + 0xa8), a & 1, b & 1, c & 1, own, m); }
     }
 };
+/* E1-E3c (passo 2): proprietario degli effetti, maschera degli emettitori, visibilita' dei kart e gruppi per le viste 4..7.
+   Il gioco li fa solo per gli slot locali 0..3 (0x126308, 0x104a40 tabelle a 5 voci, 0x108a2c ciclo x27 < 4 e sequenze srotolate). */
+namespace fx8 {
+    static uint8_t vis[4][12];                              /* come dir+0x148 per le viste 4..7 */
+    static int e1Log, e3Log;
+    static uint8_t* Unit(int k) {
+        uint8_t* g = mk8dx::Fn<uint8_t* (*)()>(0x7e7434)(); uint8_t* s = g ? *(uint8_t**)(g + 0x190 + 4 * 8) : nullptr;
+        uint8_t* t = s ? *(uint8_t**)(s + 0x238) : nullptr;
+        return t && k >= 0 && k < 12 ? *(uint8_t**)(t + 0x50 + k * 8) : nullptr;
+    }
+    static int Limit() {                                    /* 0x108a88..0x108ae0 */
+        uint8_t* sc = mk8dx::Fn<uint8_t* (*)()>(0x8ace60)(); int mode = sc ? *(int32_t*)(sc + 0xcc) : 2;
+        bool f8 = *(uint16_t*)(mk8dx::Fn<uint8_t* (*)()>(0x86f7d4)() + 0x24) & 8;
+        if (f8 && mode == 1) return 2;
+        if (mode == 1 || (mode == 0 && f8) || mode == 2) return 1;
+        return 3;
+    }
+    static void InitFrustum(uint8_t* b) {                   /* 0x108c6c..0x108d4c */
+        const float* x = *(const float**)(mk8dx::Base() + 0x12fa178);
+        for (int i = 0; i < 6; i++) { memcpy(b + 0x1a4 + i * 0x10, x, 12); *(uint32_t*)(b + 0x1b0 + i * 0x10) = 0; }
+        uint32_t* a = (uint32_t*)(b + 0x200); a[0] = 0;
+        for (int i = 0; i < 3; i++) { a[1 + i] = 0x7f7fffff; a[4 + i] = 0xff7fffff; a[7 + i] = 0x7f7fffff; a[10 + i] = 0xff7fffff; }
+    }
+}
+HOOK_DEFINE_INLINE(FxOwnerView8Hook) {                    /* E1 0x1264a8 `ldp x29,x30,[sp,#0x10]`: fine di 0x126308(parte, user) */
+    static void Callback(exl::hook::InlineCtx* ctx) {
+        if (!view8::split) return;
+        uint8_t* user = (uint8_t*)ctx->X[19]; uint8_t* part = (uint8_t*)ctx->X[20];
+        if (!user || !part || *(int32_t*)(user + 0x224) >= 0) return;
+        uint8_t* kart = *(uint8_t**)(part + 0x8); if (!kart) return;
+        int k = *(int32_t*)(kart + 0xa8);
+        for (int v = 4; v < view8::nLocal && v < 8; v++)
+            if (hud8::extraVp[v - 4].active && view8::kartOf[v] == k) {
+                *(int32_t*)(user + 0x224) = v;
+                if (fx8::e1Log < 8) { fx8::e1Log++; Logging.Log("[mk8dx-8p] fx8 E1: user %p kart %d -> vista %d", user, k, v); }
+                break;
+            }
+    }
+};
+HOOK_DEFINE_INLINE(FxEmitterMask8Hook) {                  /* E2 0x104b08 `str w8,[x0,#0x3c]` in 0x104a40 (x22 = user) */
+    static void Callback(exl::hook::InlineCtx* ctx) {
+        if (!view8::split) return;
+        uint8_t* em = (uint8_t*)ctx->X[0]; uint8_t* user = (uint8_t*)ctx->X[22];
+        uint8_t* res = em ? *(uint8_t**)(em + 0x1e0) : nullptr; uint32_t* fl = res ? *(uint32_t**)(res + 0x318) : nullptr;
+        if (!fl || !user) return;
+        int idx = *(int32_t*)(user + 0x224);
+        if (*fl & 1)      ctx->W[8] = (idx < 0 || idx > 7) ? 0u : 1u << idx;                       /* solo vista propria */
+        else if (*fl & 2) ctx->W[8] = (idx < 0 || idx > 7) ? ~0u : (~(1u << idx) & 0xffu);       /* tranne la vista propria */
+    }
+};
+HOOK_DEFINE_INLINE(FxKartVis8Hook) {                      /* E3a 0x108fb4 `bl 0x3c46d4`: dopo il ciclo x27 < 4 di 0x108a2c (x19 = dir) */
+    static void Callback(exl::hook::InlineCtx* ctx) {
+        memset(fx8::vis, 0, sizeof(fx8::vis));
+        if (!view8::split) return;
+        uint8_t* dir = (uint8_t*)ctx->X[19]; if (!dir) return;
+        int nk = *(int32_t*)(dir + 0x1a8), lim = fx8::Limit();
+        float far = *(float*)(mk8dx::Base() + 0xed5a2c);
+        for (int j = 0; j < proto::Used(); j++) {
+            const view8::Vp& vp = hud8::extraVp[j];
+            if ((vp.active | 2) != 3 || vp.kart < 0) continue;              /* come 0x108b74 / 0x108b84 */
+            uint8_t* ly = proto::layer[j]; if (!ly) continue;
+            uint8_t* cam = *(uint8_t**)(ly + 0x68); uint8_t* pj = *(uint8_t**)(ly + 0x70);
+            if (!cam || !pj) continue;
+            float eye[3], zero[3] = {0, 0, 0}, dist[12] = {};
+            mk8dx::Fn<void (*)(void*, float*, const float*)>(0x619698)(cam, eye, zero);
+            if ((*(uint32_t (**)(void*))(*(uintptr_t*)pj + 0x50))(pj)) continue;    /* 0x108c38..0x108c48 */
+            alignas(16) uint8_t fr[0x240];
+            fx8::InitFrustum(fr);
+            mk8dx::Fn<void (*)(void*, void*, void*)>(0x67702c)(fr, cam + 8, pj);
+            int v = 4 + j, cnt = 0; uint8_t* row = fx8::vis[j];
+            for (int k = 0; k < nk && k < 12; k++) {
+                uint8_t* u = fx8::Unit(k);
+                if (!u) continue;
+                uint8_t* ag = mk8dx::Fn<uint8_t* (*)(uint8_t*)>(0x1426a0)(u);
+                if (!ag || !ag[0x40]) continue;
+                if (!(mk8dx::Fn<uint32_t (*)(uint8_t*)>(0x1427b4)(u) & (1u << v))) continue;
+                if (k == vp.kart) { row[k] = 1; continue; }                 /* kart proprio: visibile, non contato */
+                const float* p = (*(const float* (**)(uint8_t*))(*(uintptr_t*)u + 0x8))(u);
+                if (!p || !mk8dx::Fn<bool (*)(void*, const float*, float)>(0x109630)(fr, p, 10.0f)) continue;
+                float dx = eye[0] - p[0], dy = eye[1] - p[1], dz = eye[2] - p[2];
+                dist[k] = __builtin_sqrtf(dx * dx + dy * dy + dz * dz);
+                if (dist[k] < far) { row[k] = 1; cnt++; }
+            }
+            while (cnt > lim) {                                             /* 0x108f34..0x108f9c: toglie il piu' lontano */
+                int w = -1; float best = 0;
+                for (int k = 0; k < nk && k < 12; k++) if (row[k] && dist[k] > best) { best = dist[k]; w = k; }
+                if (w < 0) break;
+                row[w] = 0; cnt--;
+            }
+        }
+        if (fx8::e3Log < 400 && (++fx8::e3Log % 100) == 0)
+            for (int j = 0; j < proto::Used(); j++) {
+                char b[40]; int o = 0; for (int k = 0; k < 12; k++) b[o++] = fx8::vis[j][k] ? '1' : '0'; b[o] = 0;
+                Logging.Log("[mk8dx-8p] fx8 E3a: vista %d kart proprio %d limite %d visibili %s", 4 + j, hud8::extraVp[j].kart, lim, b);
+            }
+    }
+};
+HOOK_DEFINE_INLINE(FxViewGroups8Hook) {                   /* E3b 0x109170 `ldr w8,[x19,#0x1a8]`: dopo la sequenza srotolata delle viste 0..3 */
+    static void Callback(exl::hook::InlineCtx* ctx) {
+        if (!view8::split) return;
+        uint8_t* rlm = (uint8_t*)ctx->X[20]; if (!rlm) return;
+        auto clr = mk8dx::Fn<void (*)(uint8_t*, int)>(0x3ce558); auto add = mk8dx::Fn<void (*)(uint8_t*, int, int)>(0x3ce528);
+        auto clr2 = mk8dx::Fn<void (*)(uint8_t*)>(0x3c8b1c);     auto add2 = mk8dx::Fn<void (*)(uint8_t*, int)>(0x3c8b34);
+        for (int j = 0; j < proto::Used(); j++) {
+            int v = 4 + j; uint8_t* l2 = hud8::layer2d[j];
+            clr(rlm, v); add(rlm, 0, v); add(rlm, 5, v);
+            if (l2) { clr2(l2); add2(l2, 0x1e); }
+            add(rlm, 0x16 + v, v);                                          /* 0x1a..0x1d: "solo vista propria" */
+            if (l2) add2(l2, 0x34 + v);                                     /* 0x38..0x3b */
+        }
+    }
+};
+HOOK_DEFINE_INLINE(FxKartGroup8Hook) {                    /* E3c 0x1092ac `ldrb w8,[x25,#0x16c]`: ciclo per kart (x22 = k, x20 = rlm) */
+    static void Callback(exl::hook::InlineCtx* ctx) {
+        if (!view8::split) return;
+        uint8_t* rlm = (uint8_t*)ctx->X[20]; int k = (int)ctx->X[22];
+        if (!rlm || k < 0 || k >= 12) return;
+        for (int j = 0; j < proto::Used(); j++)
+            if (fx8::vis[j][k]) { mk8dx::Fn<void (*)(uint8_t*, int, int)>(0x3ce528)(rlm, 0xa + k, 4 + j); ctx->W[26] = 1; }
+    }
+};
 HOOK_DEFINE_TRAMPOLINE(AidsSaveHook) {                     /* 0x3fe040(cfg+0x1fa4): salvataggio aiuti per i < *field */
     static void Callback(int32_t* field) {
         int32_t n = *field;
@@ -5298,6 +5419,13 @@ extern "C" void exl_main(void* x0, void* x1) {
     if (*reinterpret_cast<uint32_t*>(base + 0x16d500) == 0xa9bc5ff8 && *reinterpret_cast<uint32_t*>(base + 0x16d808) == 0xb9004a88) {
         KartViewMask8Hook::InstallAtOffset(0x16d500); Logging.Log("[mk8dx-8p] fx8: M installato (0x16d500)");
     } else Logging.Log("[mk8dx-8p] fx8: parole inattese a 0x16d500, maschera viste dei kart NON estesa");
+    if (*reinterpret_cast<uint32_t*>(base + 0x1264a8) == 0xa9417bfd && *reinterpret_cast<uint32_t*>(base + 0x104b08) == 0xb9003c08
+        && *reinterpret_cast<uint32_t*>(base + 0x108fb4) == 0x940aedc8 && *reinterpret_cast<uint32_t*>(base + 0x109170) == 0xb941aa68
+        && *reinterpret_cast<uint32_t*>(base + 0x1092ac) == 0x3945b328) {
+        FxOwnerView8Hook::InstallAtOffset(0x1264a8); FxEmitterMask8Hook::InstallAtOffset(0x104b08);
+        FxKartVis8Hook::InstallAtOffset(0x108fb4); FxViewGroups8Hook::InstallAtOffset(0x109170); FxKartGroup8Hook::InstallAtOffset(0x1092ac);
+        Logging.Log("[mk8dx-8p] fx8: E1-E3c installati");
+    } else Logging.Log("[mk8dx-8p] fx8: parole inattese, effetti dei kart nelle celle 5-8 (E1-E3c) NON attivati");
     if (*reinterpret_cast<uint32_t*>(base + 0x51c388) == 0x91042275 && *reinterpret_cast<uint32_t*>(base + 0x51c384) == 0xb9008a68
         && *reinterpret_cast<uint32_t*>(base + 0x4beeec) == 0xb901aa68 && *reinterpret_cast<uint32_t*>(base + 0x4beee8) == 0x1a898108) {
         AidBtnMaskHook::InstallAtOffset(0x51c388);
