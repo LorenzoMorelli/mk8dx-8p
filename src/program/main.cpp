@@ -2318,6 +2318,7 @@ HOOK_DEFINE_TRAMPOLINE(Cur8RestoreHook) {                  /* 0x8afc54: slot dal
 /* step 7f: pagina Dialog (id 7, sempre in lista sopra le pagine del menu): apertura 0x49be54 e chiusura 0x49c118 aggiornano bit p di +0x190 e
    focus solo per i pad 0..3 (srotolate). Chiusa restava fffffff0: possedeva i pad 4..7 e, quando il focus dei pad 4..7 va riscelto (FocusExtra:
    pagina piu' alta col bit p), li prendeva lei -> dopo il regalo P5-P8 senza giu'/sinistra/destra/A/B. Stesso flusso esteso ai pad 4..7. */
+namespace pause8 { static void TintCursor0(int frame); }   /* step 7, definito piu' avanti */
 HOOK_DEFINE_INLINE(DialogOpen8Hook) {                    /* 0x49bf0c (x19 = Dialog, x20 = mgr UI): dopo i 4 setFocus dell'apertura */
     static void Callback(exl::hook::InlineCtx* ctx) {
         uint8_t* dg = (uint8_t*)ctx->X[19]; *(uint32_t*)(dg + 0x190) |= 0xf0u;
@@ -2329,6 +2330,7 @@ HOOK_DEFINE_INLINE(DialogOpen8Hook) {                    /* 0x49bf0c (x19 = Dial
 HOOK_DEFINE_INLINE(DialogClose8Hook) {                   /* 0x49c1ac (x19 = Dialog, x20 = mgr UI): dopo i 4 setFocus(p, nullptr) della chiusura */
     static void Callback(exl::hook::InlineCtx* ctx) {
         uint8_t* dg = (uint8_t*)ctx->X[19]; *(uint32_t*)(dg + 0x190) &= ~0xf0u;
+        if (int o = *(int32_t*)(dg + 0x1e4); o >= 4 && o < 8) pause8::TintCursor0(1);    /* dialog8: cursore grafico 0 di nuovo giallo (P1) */
         if (!cur8::wideCur) return;
         int n = menu8::LocalCount(); if (n > 8) n = 8;
         for (int p = 4; p < n; p++) mk8dx::Fn<void (*)(uint8_t*, int, uint8_t*)>(0x8bd5f8)((uint8_t*)ctx->X[20], p, nullptr);
@@ -2346,9 +2348,21 @@ HOOK_DEFINE_INLINE(PageGroupUnload8Hook) {               /* 0x8b3c0c ldr x0,[x19
         }
     }
 };
+namespace pause8 { static int Owner(uint8_t* cur); }        /* step 7, definito piu' avanti */
 HOOK_DEFINE_TRAMPOLINE(Cur8ActivateHook) {                 /* 0x8afdd0: attiva gli slot (0x8bb4fc) */
     static void Callback(uint8_t* c) {
         Orig(c);
+        /* dialog8: 0x8afdd0 prova lo slot i col pad i (0..3, srotolato): lo slot 0, condiviso dai pad >= 4, e' provato solo col pad 0. Con la
+           pausa o il Dialog di un proprietario 4..7 il pad 0 non e' nella maschera -> slot 0 in stato 2 (selettore assente finche' non ci si
+           muove). Stesso passo del gioco per il pad del proprietario. */
+        if (!cur8::Wide(c) && *(int32_t*)(c + 0x10) && *(int32_t*)(c + 0x28) == 2)
+            if (int p = pause8::Owner(c); p >= 4) {
+                *(int32_t*)(c + 0x28) = 1;
+                mk8dx::Fn<bool (*)(uint8_t*, int, int, int, int, int)>(0x8af3f4)(c, p, *(int32_t*)(c + 0x30), 0, 1, 0);
+                if (*(int32_t*)(c + 0x28) == 1) *(int32_t*)(c + 0x28) = 2;
+                static int n; if (n++ < 8) Logging.Log("[mk8dx-8p] dialog8: slot 0 attivato per P%d sulla pagina 0x%x: stato %d idx %d", p + 1,
+                                                       *(int32_t*)(*(uint8_t**)(c + 8) + 0xe8), *(int32_t*)(c + 0x28), *(int32_t*)(c + 0x30));
+            }
         if (int s = cur8::CwSlot(c); s >= 4 && *(int32_t*)(c + 0x10) && *(int32_t*)cur8::Slot(c, 0) == 2)    /* passo 7 (b): finestra varianti 4..7 */
             cur8::AsWide(c, s, [&] { uint8_t* sv = cur8::Slot(c, s); *(int32_t*)sv = 1; cur8::cwAct++;
                 mk8dx::Fn<bool (*)(uint8_t*, int, int, int, int, int)>(0x8af3f4)(c, s, *(int32_t*)(sv + 8), 0, 1, 0);
@@ -4530,7 +4544,6 @@ HOOK_DEFINE_TRAMPOLINE(KartFrameHook) {                  /* 0x4c2820 (kart per f
         }
     }
 };
-namespace pause8 { static void TintCursor0(int frame); }   /* step 7, definito piu' avanti */
 HOOK_DEFINE_TRAMPOLINE(PageLinkHook) {                   /* 0x8ba5fc(page, link): transizione; intercetta l'avanzamento del kart al turno 1 */
     static void Callback(uint8_t* page, uint8_t* link) {
         if (page && *(int32_t*)(page + 0xe8) == 0x6f) pause8::TintCursor0(1);   /* step 7: uscita dalla pausa -> cursore di P1 giallo */
@@ -4660,11 +4673,16 @@ namespace pause8 {
         tint = frame;
     }
     static bool active, pollHooked;                        /* blocco pausa a 8 installato / 0x8b0084 agganciato (anche dal passo 3) */
-    static int Owner(uint8_t* cur) {                       /* pauser >= 4 della pausa attiva che possiede cur, altrimenti -1 */
+    static int Owner(uint8_t* cur) {                       /* pauser >= 4 della pausa attiva (o proprietario >= 4 del Dialog) che possiede cur, altrimenti -1 */
         if (!active || !view8::split || !cur) return -1;
         uint8_t* pg = *(uint8_t**)(cur + 0x8);
-        if (!pg || *(int32_t*)(pg + 0xe8) != 0x6f || !(*(uint32_t*)(pg + 0x1a8) >> 31)) return -1;
-        int p = pg[0x51c];
+        if (!pg || !(*(uint32_t*)(pg + 0x1a8) >> 31)) return -1;
+        int id = *(int32_t*)(pg + 0xe8), p;
+        if (id == 0x6f) p = pg[0x51c];
+        /* Dialog (id 7, es. "Vuoi davvero abbandonare?" della pausa): proprietario = richiesta+0x14 copiata in Dialog+0x1e4 (pausa+0x3d4 =
+           pauser, 0x53e220); l'ingresso vt75 0x49d570 lascia in +0x1a8 solo il bit del proprietario, ma 0x8b0084 legge solo i pad 0..3. */
+        else if (id == 7 && !cur8::Wide(cur)) p = *(int32_t*)(pg + 0x1e4);
+        else return -1;
         return (p >= 4 && p < 8 && p < view8::nLocal) ? p : -1;
     }
 }
@@ -4726,6 +4744,25 @@ HOOK_DEFINE_INLINE(PauseAssignExtraHook) {                 /* 0x53e404, dopo il 
         pause8::TintCursor0(pauser >= 4 && pauser < 8 ? 7 + (pauser - 4) : 1);
         Logging.Log("[mk8dx-8p] P4: pausa di P%d, maschera 0x%x, pulsanti %d, colore cursore %d", pauser + 1,
                     *(uint32_t*)(p + 0x1a8), nb, pause8::tint);
+    }
+};
+/* Dialog con proprietario 4..7: i pulsanti (Dialog+0x15d0..0x15f8) hanno la maschera predefinita dei controlli 0x8000000f (ctor 0x8ad8d4) e
+   l'ingresso 0x49d570 aggiunge solo il bit 31 (0x49dc30.. per 2 pulsanti, 0x49dd2c.. per 3) subito prima di attivare il cursore per il
+   proprietario (0x8af3f4 a 0x49dc90 / 0x49ddb0, che richiede il bit del pad nella maschera del pulsante, altrimenti stato 2 e niente
+   selettore). Per un proprietario 0..3 il suo bit c'e' gia'; per 4..7 lo aggiungo nello stesso punto. Il cursore grafico 0 (slot 0 per
+   i pad >= 4) prende il colore del proprietario (frame 7..10), come lo slot o per i proprietari 0..3. */
+HOOK_DEFINE_INLINE(DialogOwnerBtn8Hook) {                  /* 0x49dc50 / 0x49dd5c `ldr x8,[x19,#0x15d0|0x15e8]`: dopo gli `orr #0x80000000` */
+    static void Callback(exl::hook::InlineCtx* ctx) {
+        uint8_t* dg = (uint8_t*)ctx->X[19];
+        int o = *(int32_t*)(dg + 0x1e4);
+        if (!view8::split || o < 4 || o >= 8 || o >= view8::nLocal) return;
+        for (int off = 0x15d0; off <= 0x15f8; off += 8)
+            if (uint8_t* b = *(uint8_t**)(dg + off)) *(uint32_t*)(b + 0x88) |= 1u << o;
+        pause8::TintCursor0(7 + (o - 4));
+        uint8_t* cur = *(uint8_t**)(dg + 0x1b0);
+        static int n; if (n++ < 8) Logging.Log("[mk8dx-8p] dialog8: proprietario P%d tipo %d 1a8=%x pulsanti 88=%x/%x cursore slot0 stato %d idx %d", o + 1,
+            *(int32_t*)(dg + 0x1dc), *(uint32_t*)(dg + 0x1a8), *(uint8_t**)(dg + 0x15d0) ? *(uint32_t*)(*(uint8_t**)(dg + 0x15d0) + 0x88) : 0,
+            *(uint8_t**)(dg + 0x15d8) ? *(uint32_t*)(*(uint8_t**)(dg + 0x15d8) + 0x88) : 0, cur ? *(int32_t*)(cur + 0x28) : -1, cur ? *(int32_t*)(cur + 0x30) : -1);
     }
 };
 HOOK_DEFINE_TRAMPOLINE(CursorPollHook) {                   /* 0x8b0084: 0x8b00e0(cur, 0..3) srotolato -> anche il pauser >= 4 */
@@ -5707,6 +5744,11 @@ extern "C" void exl_main(void* x0, void* x1) {
         pause8::active = true;
         if (*reinterpret_cast<uint32_t*>(base + 0x8b0084) == 0xf81e0ff3) { CursorPollHook::InstallAtOffset(0x8b0084); pause8::pollHooked = true; }
         else Logging.Log("[mk8dx-8p] step7: parola inattesa a 8b0084, cursore pausa 5-8 NON attivato");
+        if (pause8::pollHooked && *reinterpret_cast<uint32_t*>(base + 0x49dc50) == 0xf94aea68 && *reinterpret_cast<uint32_t*>(base + 0x49dc4c) == 0xb9008909
+            && *reinterpret_cast<uint32_t*>(base + 0x49dd5c) == 0xf94af668 && *reinterpret_cast<uint32_t*>(base + 0x49dd58) == 0xb9008909) {
+            DialogOwnerBtn8Hook::InstallAtOffset(0x49dc50); DialogOwnerBtn8Hook::InstallAtOffset(0x49dd5c);
+            Logging.Log("[mk8dx-8p] dialog8: dialogo con proprietario 5-8 installato");
+        } else Logging.Log("[mk8dx-8p] dialog8: parole inattese a 0x49dc50/0x49dd5c, dialogo con proprietario 5-8 NON attivato");
     } else Logging.Log("[mk8dx-8p] step7: parole inattese, pausa a 8 NON attivata");
     {   /* step5b passo 3: selettore cursori a 8 slot virtuali (report/step5b_plan_p3.md) */
         bool ok = true;
