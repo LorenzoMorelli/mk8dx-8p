@@ -165,6 +165,12 @@ Vedi STRUCTS.md. Riferimenti rapidi (4.0.1):
   solo col pad 0 -> stato 2, selettore assente; Cur8ActivateHook prova anche il pad del proprietario). Frecce del cursore nel colore del
   proprietario (frame 7..10), di nuovo gialle alla chiusura del Dialog. Provato in Eden con P5 (No/Si'); P6 e P1 da riconfermare.
   In una prova e' ricomparsa la dominante colorata intermittente (rossa, vedi sotto), non nella successiva.
+  **Selezione: la A di P5 confermava anche un altro giocatore (console, 4 dic; corretto in footer8)** [VERIFICATO in Eden con la A di P5 su un
+  tasto separato]: entrando nella selezione personaggi/kart il gioco assegna il footer (OK/Indietro) al pad 4 = tocco (0x4b82b8/0x4c17dc ->
+  0x4c9b50(footer,4), bit 0x10 in footer+0x1a8 e nei pulsanti +0x2a0/+0x2a8). In 5-8 il pad 4 e' P5: la sua A premeva anche l'OK del footer
+  (evento 0x64, 0x4bbd58 -> A sintetica sul pad del primo giocatore non confermato, page+0x900). Era il "C-bis" di step5_plan_C.md §2.5.
+  FooterOwner8Hook (trampolino 0x4c9b50): con padui::active8 e p = 4 il bit passa al pad tocco 8 (come C2). Effetto: in 5-8 il tocco sui
+  pulsanti del footer non funziona (scanner 0..4 + BtnScanHook 5..7 non leggono il pad 8); 1-4P invariato. Da confermare sulla console.
 - **Lettura GPU non mappata: comportamento del gioco originale in Eden (chiuso 5-6 nov)**. `Unmapped Device ReadBlock` (4 KiB) una volta per
   sessione al caricamento di una scena di gara (prima partenza o 3a-4a gara), **anche senza mod** (0x36A6A000; con la mod 0x3CE65000/0x3CE05000,
   layout diverso). Log del driver (Service.NVDRV:Debug, step8_data (dati non pubblicati)/eden_log_nvdrv_lettura_20261105.txt): il gioco smappa/libera in blocco
