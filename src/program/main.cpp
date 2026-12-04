@@ -4815,6 +4815,43 @@ HOOK_DEFINE_INLINE(AidPageMaskHook) {                      /* S2 0x4beeec `str w
         Logging.Log("[mk8dx-8p] aiuti8: CharaParts 0x%x +0x1a8 = 0x%x (L_Name %u)", pg ? *(int32_t*)(pg + 0xe8) : -1, ctx->W[8], n);
     }
 };
+/* ==== step 9 (step9_piano_effetti.md): effetti del kart nelle celle 5-8 ====
+   M: 0x16d500(KU, a, b, c) scrive KU+0x48 = maschera viste del kart e la visibilita' per vista di modelli kart/pilota con codice srotolato
+   per le viste 0..3 (rami: a = visibile ovunque, c = nascosto ovunque, altrimenti solo nella vista propria Vehicle+0xac). La maschera e'
+   copiata ogni frame in handle+0xf8 delle parti effetto (0x16da1c -> 0x173074 -> 0x125d48) e del pilota (0xe0c7c): con 0xf nessun effetto
+   dei kart nelle celle 5-8. Qui gli stessi rami per le viste 4..4+Used()-1. Vista propria di P5-P8: Vehicle+0xac e' -1 (assegnata dal gioco
+   solo per Scene+0xb0[0..3]); la si ricava da kartOf senza scriverla. */
+namespace fx8 {
+    static int OwnView(uint8_t* veh) {
+        int own = *(int32_t*)(veh + 0xac);
+        if (own >= 0) return own;
+        int k = *(int32_t*)(veh + 0xa8);
+        for (int l = 4; l < view8::nLocal && l < 8; l++) if (view8::kartOf[l] == k) return l;
+        return -1;
+    }
+    static int mLog;
+}
+HOOK_DEFINE_TRAMPOLINE(KartViewMask8Hook) {               /* M 0x16d500 `stp x24,x23,[sp,#-0x40]!` */
+    static void Callback(uint8_t* ku, uint32_t a, uint32_t b, uint32_t c) {
+        Orig(ku, a, b, c);
+        if (!view8::split || !ku) return;
+        uint8_t* veh = *(uint8_t**)(ku + 0x8); uint8_t* pil = *(uint8_t**)(ku + 0x10);
+        if (!veh || !pil) return;
+        auto vis = mk8dx::Fn<void (*)(uint8_t*, bool, int)>(0x173020);
+        auto pvis = mk8dx::Fn<void (*)(uint8_t*, bool, bool, int)>(0xe0c14);
+        int own = fx8::OwnView(veh);
+        uint32_t m = *(uint32_t*)(ku + 0x48);
+        for (int v = 4; v < 4 + proto::Used(); v++) {
+            bool s = own == v;
+            if (a & 1)      { vis(veh, true, v);  pvis(pil, true, (s && !(c & 1)) || (b & 1), v); m |= 1u << v; }
+            else if (c & 1) { vis(veh, false, v); pvis(pil, false, b & 1, v);                     m &= ~(1u << v); }
+            else            { vis(veh, s, v);     pvis(pil, s, s || (b & 1), v);                  m = s ? (m | 1u << v) : (m & ~(1u << v)); }
+        }
+        *(uint32_t*)(ku + 0x48) = m;
+        if (fx8::mLog < 16) { fx8::mLog++; Logging.Log("[mk8dx-8p] fx8 M: kart %d a=%u b=%u c=%u vista propria %d maschera 0x%x",
+                                                        *(int32_t*)(veh + 0xa8), a & 1, b & 1, c & 1, own, m); }
+    }
+};
 HOOK_DEFINE_TRAMPOLINE(AidsSaveHook) {                     /* 0x3fe040(cfg+0x1fa4): salvataggio aiuti per i < *field */
     static void Callback(int32_t* field) {
         int32_t n = *field;
@@ -5258,6 +5295,9 @@ extern "C" void exl_main(void* x0, void* x1) {
     if (*reinterpret_cast<uint32_t*>(base + 0x3fe040) == 0xd10283ff) AidsSaveHook::InstallAtOffset(0x3fe040);
     else Logging.Log("[mk8dx-8p] step7: parola inattesa a 3fe040, salvataggio aiuti 5-8 NON protetto");
     if (*reinterpret_cast<uint32_t*>(base + 0x50efa8) == 0xfc1e0fe8) RaceViewSideHook::InstallAtOffset(0x50efa8);
+    if (*reinterpret_cast<uint32_t*>(base + 0x16d500) == 0xa9bc5ff8 && *reinterpret_cast<uint32_t*>(base + 0x16d808) == 0xb9004a88) {
+        KartViewMask8Hook::InstallAtOffset(0x16d500); Logging.Log("[mk8dx-8p] fx8: M installato (0x16d500)");
+    } else Logging.Log("[mk8dx-8p] fx8: parole inattese a 0x16d500, maschera viste dei kart NON estesa");
     if (*reinterpret_cast<uint32_t*>(base + 0x51c388) == 0x91042275 && *reinterpret_cast<uint32_t*>(base + 0x51c384) == 0xb9008a68
         && *reinterpret_cast<uint32_t*>(base + 0x4beeec) == 0xb901aa68 && *reinterpret_cast<uint32_t*>(base + 0x4beee8) == 0x1a898108) {
         AidBtnMaskHook::InstallAtOffset(0x51c388);

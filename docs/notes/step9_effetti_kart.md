@@ -126,3 +126,14 @@ In Eden/GDB prima dell'implementazione (misure, nessuna patch):
 3. `0x1427b4(unit)` per i kart di P5/P6 → bit 4/5 presenti o no (nota 2).
 Prova a video (maintainer, prima e dopo): gara a 5, P1 e P5 vicini, entrambi derapano: guardare la cella 1 (scintille di P5?) e la cella 5
 (scintille di P1 e di P5?).
+
+## 5. Misure in Eden (4 dic 2026, gara a 5, hook di sola misura temporanei su 0x126308 e 0x1093e4) [VERIFICATO]
+- Liste gruppi del renderer "Main" (6 campioni): viste R 0..3 = `0 5 0x16+v` + `0xa+k` dei kart visibili + `0x1f+k` del kart proprio
+  (es. vista 0: `0 5 16 a b 1f`); **viste R 4..7 = solo `0`** in tutti i campioni. Indice di vista del disegnatore (+0x154) = v per v = 0..7.
+- `user+0x224`: 8 user per kart locale; P1-P4 = 0..3, **P5 (kart 4) = -1** su tutti gli 8. Le parti nascono dopo SceneInitRaceHook
+  (kartOf gia' scritto quando 0x126308 gira): E1 puo' usare kartOf.
+- `0x1427b4(unit)` = **0xf per tutti i kart, anche P5**: i bit 4..7 non esistono. E3a non puo' usare la maschera cosi' com'e': va trovato
+  lo scrittore della maschera ed esteso a 8 bit (flusso originale) prima di replicare il test.
+- Visibilita' `dir+0x148` (viste 0..3): il kart di P5 risulta visibile nella vista 3 quando P4 gli e' vicino (`0 0 0 1`).
+- Gruppi 0x1a..0x1d e 0x38..0x3b: mai presenti nelle liste 3D delle viste 0..3 nei campioni (liste 2D non misurate).
+- Utente: in 5P nessuna scintilla di derapata ne' scia per P5 (screenshot non disponibili).
