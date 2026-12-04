@@ -4973,6 +4973,71 @@ HOOK_DEFINE_INLINE(FxKartGroup8Hook) {                    /* E3c 0x1092ac `ldrb 
             if (fx8::vis[j][k]) { mk8dx::Fn<void (*)(uint8_t*, int, int)>(0x3ce528)(rlm, 0xa + k, 4 + j); ctx->W[26] = 1; }
     }
 };
+/* E3d, A1, A2 (passo 3): effetti a schermo del kart (inchiostro del Calamaro, linee del vento, sfocatura...) = gruppo 0x1f+k. Il gioco
+   lo accende solo nelle viste 0..3 (0x1093e4, ciclo x22 < 4) e l'oggetto effetti a schermo cerca il proprio slot solo in Scene+0xb0[0..3]
+   (0x14e7d4/0x14fad8: senza slot l'emettitore non viene posizionato davanti alla camera), poi usa layerSystem[slot+2]. */
+namespace fx8 { static int a1Log; }
+HOOK_DEFINE_INLINE(FxScreenGroup8Hook) {                  /* E3d 0x109610 `ldp x29,x30,[sp,#0x60]`: uscita di 0x1093e4 (x20 = rlm) */
+    static void Callback(exl::hook::InlineCtx* ctx) {
+        if (!view8::split) return;
+        uint8_t* rlm = (uint8_t*)ctx->X[20]; if (!rlm) return;
+        /* il gioco usa la pila del director clamp4(vp.idx): le celle extra hanno idx 5+j, quindi la pila 0 (0x109480) */
+        uint8_t* c = mk8dx::Fn<uint8_t* (*)()>(0xc7a48)(); uint8_t* d = c ? *(uint8_t**)(c + 0x1f8) : nullptr;
+        if (!d || *(int32_t*)(d + 0x80) < 1) return;
+        uint8_t* head = *(uint8_t**)(d + 0x78); if (!head || head == (uint8_t*)0x10 || *(int32_t*)(head - 0x10 + 0xc) != 1) return;
+        for (int j = 0; j < proto::Used(); j++) {
+            int v = 4 + j; const view8::Vp& vp = hud8::extraVp[j];
+            if ((vp.active | 2) != 3 || vp.kart < 0 || v == spect::View()) continue;   /* cella vuota esclusa (decisione D2) */
+            uint8_t* u = fx8::Unit(vp.kart);
+            if (!u || (mk8dx::Fn<uint32_t (*)(uint8_t*)>(0x142378)(u) & 1)) continue;
+            mk8dx::Fn<void (*)(uint8_t*, int, int)>(0x3ce528)(rlm, 0x1f + vp.kart, v);
+            if (hud8::layer2d[j]) mk8dx::Fn<void (*)(uint8_t*, int)>(0x3c8b34)(hud8::layer2d[j], 0x1f + vp.kart);
+        }
+    }
+};
+template <int RS, int RO> struct ScreenSlot8 {             /* A1: RS = registro dello slot (-1 = non trovato), RO = oggetto (+0x3a4 = kart) */
+    static void Fix(exl::hook::InlineCtx* ctx) {
+        if (!view8::split || (int32_t)ctx->W[RS] != -1) return;
+        uint8_t* o = (uint8_t*)ctx->X[RO]; if (!o) return;
+        int k = *(int32_t*)(o + 0x3a4);
+        for (int v = 4; v < view8::nLocal && v < 8; v++)
+            if (hud8::extraVp[v - 4].active && view8::kartOf[v] == k) {
+                ctx->W[RS] = v;
+                if (fx8::a1Log < 4) { fx8::a1Log++; Logging.Log("[mk8dx-8p] fx8 A1: oggetto schermo %p kart %d -> slot %d", o, k, v); }
+                return;
+            }
+    }
+};
+HOOK_DEFINE_INLINE(ScreenSlot8A) { static void Callback(exl::hook::InlineCtx* c) { ScreenSlot8<21, 19>::Fix(c); } };   /* 0x14ecc4 `cmn w21,#1` */
+HOOK_DEFINE_INLINE(ScreenSlot8B) { static void Callback(exl::hook::InlineCtx* c) { ScreenSlot8<28, 19>::Fix(c); } };   /* 0x14f000 `cmn w28,#1` */
+HOOK_DEFINE_INLINE(ScreenSlot8C) { static void Callback(exl::hook::InlineCtx* c) { ScreenSlot8<22, 19>::Fix(c); } };   /* 0x14f094 `cmn w22,#1` */
+HOOK_DEFINE_INLINE(ScreenSlot8D) { static void Callback(exl::hook::InlineCtx* c) { ScreenSlot8<23, 19>::Fix(c); } };   /* 0x14f534 `cmn w23,#1` */
+HOOK_DEFINE_INLINE(ScreenSlot8E) { static void Callback(exl::hook::InlineCtx* c) { ScreenSlot8<23, 21>::Fix(c); } };   /* 0x14fcdc `cmn w23,#1` (oggetto x21) */
+HOOK_DEFINE_INLINE(ScreenLayer8Hook) {                    /* A2 0x14f0b4 / 0x14fcfc `add x11,x8,w9,sxtw #3`: w9 = slot+2 -> layer 3D della cella */
+    static void Callback(exl::hook::InlineCtx* ctx) {
+        int s = (int32_t)ctx->W[9];
+        if (view8::split && s >= 6 && s < 6 + proto::Extra) ctx->W[9] = proto::FirstSlot + (s - 6);   /* 3D Sub4..7 = slot 14..17 */
+    }
+};
+/* Calamaro (classe Gesso, step9_calamaro.md). Passo A: 0x283a4(this, kart) e' l'unico chiamante dell'inchiostro a schermo 0x109828 ed
+   esce se il kart non e' fra 0x86eb1c(0..3) (quattro confronti srotolati, l'ultimo a 0x283f8): P5-P8 erano trattati come CPU. */
+namespace gesso8 {
+    static int SlotOf(int k) {
+        if (!view8::split) return -1;
+        for (int v = 4; v < view8::nLocal && v < 8; v++) if (hud8::extraVp[v - 4].active && view8::kartOf[v] == k) return v;
+        return -1;
+    }
+    static int g14Log;
+}
+HOOK_DEFINE_INLINE(GessoInk8Hook) {                       /* G14 0x283f8 `cmp w0,w20` (w0 = 0x86eb1c(3), w20 = kart colpito) */
+    static void Callback(exl::hook::InlineCtx* c) {
+        int k = (int32_t)c->W[20];
+        if ((int32_t)c->W[0] == k) return;
+        int s = gesso8::SlotOf(k); if (s < 4) return;
+        c->W[0] = k;                                                        /* il b.ne a 0x283fc non salta: inchiostro a schermo */
+        if (gesso8::g14Log < 8) { gesso8::g14Log++; Logging.Log("[mk8dx-8p] fx8 G14: inchiostro kart %d slot %d", k, s); }
+    }
+};
 HOOK_DEFINE_TRAMPOLINE(AidsSaveHook) {                     /* 0x3fe040(cfg+0x1fa4): salvataggio aiuti per i < *field */
     static void Callback(int32_t* field) {
         int32_t n = *field;
@@ -5426,6 +5491,21 @@ extern "C" void exl_main(void* x0, void* x1) {
         FxKartVis8Hook::InstallAtOffset(0x108fb4); FxViewGroups8Hook::InstallAtOffset(0x109170); FxKartGroup8Hook::InstallAtOffset(0x1092ac);
         Logging.Log("[mk8dx-8p] fx8: E1-E3c installati");
     } else Logging.Log("[mk8dx-8p] fx8: parole inattese, effetti dei kart nelle celle 5-8 (E1-E3c) NON attivati");
+    {   /* passo 3: E3d, A1 (5), A2 (2) */
+        const uint32_t w[][2] = {{0x109610, 0xa9467bfd}, {0x14ecc4, 0x310006bf}, {0x14f000, 0x3100079f}, {0x14f094, 0x310006df},
+                                 {0x14f534, 0x310006ff}, {0x14fcdc, 0x310006ff}, {0x14f0b4, 0x8b29cd0b}, {0x14fcfc, 0x8b29cd0b}};
+        bool ok = true; for (auto& x : w) ok = ok && *reinterpret_cast<uint32_t*>(base + x[0]) == x[1];
+        if (ok) {
+            FxScreenGroup8Hook::InstallAtOffset(0x109610);
+            ScreenSlot8A::InstallAtOffset(0x14ecc4); ScreenSlot8B::InstallAtOffset(0x14f000); ScreenSlot8C::InstallAtOffset(0x14f094);
+            ScreenSlot8D::InstallAtOffset(0x14f534); ScreenSlot8E::InstallAtOffset(0x14fcdc);
+            ScreenLayer8Hook::InstallAtOffset(0x14f0b4); ScreenLayer8Hook::InstallAtOffset(0x14fcfc);
+            Logging.Log("[mk8dx-8p] fx8: E3d/A1(5)/A2(2) installati");
+        } else Logging.Log("[mk8dx-8p] fx8: parole inattese, effetti a schermo 5-8 (E3d/A1/A2) NON attivati");
+    }
+    if (*reinterpret_cast<uint32_t*>(base + 0x283f8) == 0x6b14001f && *reinterpret_cast<uint32_t*>(base + 0x283fc) == 0x54000981) {
+        GessoInk8Hook::InstallAtOffset(0x283f8); Logging.Log("[mk8dx-8p] fx8: G14 installato");
+    } else Logging.Log("[mk8dx-8p] fx8: parole inattese a 0x283f8, inchiostro del Calamaro 5-8 NON attivato");
     if (*reinterpret_cast<uint32_t*>(base + 0x51c388) == 0x91042275 && *reinterpret_cast<uint32_t*>(base + 0x51c384) == 0xb9008a68
         && *reinterpret_cast<uint32_t*>(base + 0x4beeec) == 0xb901aa68 && *reinterpret_cast<uint32_t*>(base + 0x4beee8) == 0x1a898108) {
         AidBtnMaskHook::InstallAtOffset(0x51c388);
