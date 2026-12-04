@@ -5019,6 +5019,14 @@ HOOK_DEFINE_INLINE(ScreenLayer8Hook) {                    /* A2 0x14f0b4 / 0x14f
         if (view8::split && s >= 6 && s < 6 + proto::Extra) ctx->W[9] = proto::FirstSlot + (s - 6);   /* 3D Sub4..7 = slot 14..17 */
     }
 };
+/* E4 (step9_piano_effetti.md §2.9): 0x10f168..0x10f190 effetti del Lakitu: slot <= 3 -> gruppo 0x16+slot e maschera 1<<slot, altrimenti
+   gruppo 0 e maschera 0xffff (Lakitu 5-8 con effetti in tutte le celle). Con i gruppi 0x1a..0x1d di E3b lo stesso ramo per gli slot 4..7. */
+HOOK_DEFINE_INLINE(LakituFx8Hook) {                       /* E4 0x10f184 `strb w9,[x10,#0xfa]` (w8 = maschera, scritta a 0x10f190) */
+    static void Callback(exl::hook::InlineCtx* ctx) {
+        int s = (int)(ctx->W[21] & 0xff);
+        if (view8::split && s >= 4 && s < 4 + proto::Used()) { ctx->W[9] = 0x16 + s; ctx->W[8] = 1u << s; }
+    }
+};
 /* Calamaro (classe Gesso, step9_calamaro.md). Passo A: 0x283a4(this, kart) e' l'unico chiamante dell'inchiostro a schermo 0x109828 ed
    esce se il kart non e' fra 0x86eb1c(0..3) (quattro confronti srotolati, l'ultimo a 0x283f8): P5-P8 erano trattati come CPU. */
 namespace gesso8 {
@@ -5670,6 +5678,8 @@ extern "C" void exl_main(void* x0, void* x1) {
     if (*reinterpret_cast<uint32_t*>(base + 0x283f8) == 0x6b14001f && *reinterpret_cast<uint32_t*>(base + 0x283fc) == 0x54000981) {
         GessoInk8Hook::InstallAtOffset(0x283f8); Logging.Log("[mk8dx-8p] fx8: G14 installato");
     } else Logging.Log("[mk8dx-8p] fx8: parole inattese a 0x283f8, inchiostro del Calamaro 5-8 NON attivato");
+    if (*reinterpret_cast<uint32_t*>(base + 0x10f184) == 0x3903e949) { LakituFx8Hook::InstallAtOffset(0x10f184); Logging.Log("[mk8dx-8p] fx8: E4 installato"); }
+    else Logging.Log("[mk8dx-8p] fx8: parola inattesa a 0x10f184, effetti Lakitu 5-8 (E4) NON attivati");
     if (*reinterpret_cast<uint32_t*>(base + 0x51c388) == 0x91042275 && *reinterpret_cast<uint32_t*>(base + 0x51c384) == 0xb9008a68
         && *reinterpret_cast<uint32_t*>(base + 0x4beeec) == 0xb901aa68 && *reinterpret_cast<uint32_t*>(base + 0x4beee8) == 0x1a898108) {
         AidBtnMaskHook::InstallAtOffset(0x51c388);
