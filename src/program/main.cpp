@@ -5027,8 +5027,153 @@ namespace gesso8 {
         for (int v = 4; v < view8::nLocal && v < 8; v++) if (hud8::extraVp[v - 4].active && view8::kartOf[v] == k) return v;
         return -1;
     }
-    static int g14Log;
+    static int g14Log, g1Log, g2Log, g7Log;
+    /* Passi B/C: il calamaro davanti alla camera e' un modello per slot locale (principale +0x98 per lo slot 0, +0x328/+0x330/+0x338 per
+       1..3), nessuno spazio per 4..7. L'oggetto (0x4c8 B, fabbrica 0x29bc4) e' allungato a 0x630 e gli slot 4..7 vivono in Ext a +0x4c8. */
+    struct Ext {                                            /* this + 0x4c8, slot s = 4 + j */
+        uint8_t* model[4];                                  /* come +0x328.. */
+        uint8_t* anim[4];                                   /* come +0x340.. */
+        int32_t  animId[4];                                 /* come +0x40c.. ("Attack") */
+        int32_t  bone[4];                                   /* come +0x418.. ("foot", letto come due s16) */
+        float    mtx[4][12];                                /* come +0x358.. */
+        float    pos[4][3];                                 /* come +0x3e8.. */
+        float    fade[4];                                   /* come +0x470[slot] */
+        uint8_t  flag[4];                                   /* come +0x498+slot (bersaglio) */
+        uint32_t magic;
+    };
+    static_assert(sizeof(Ext) == 0x168, "gesso8::Ext");
+    static constexpr uint32_t kMagic = 0x31583847;          /* 'G8X1' */
+    static bool on;                                         /* dimensione patchata e tutte le parole verificate */
+    static Ext* Of(uint8_t* o) { Ext* e = o ? (Ext*)(o + 0x4c8) : nullptr; return on && view8::split && e && e->magic == kMagic ? e : nullptr; }
+    static int N() { int n = view8::nLocal - 4; return n < 0 ? 0 : (n > 4 ? 4 : n); }    /* giocatori locali oltre il quarto */
+    static void Restart(uint8_t* m, uint8_t* an, int32_t id) {   /* = 0x28058..0x280b0 */
+        m[0x98] |= 1; *(uint64_t*)(m + 0x80) = 0x3f8000003f800000ull; *(float*)(m + 0x88) = 1.0f;
+        mk8dx::Fn<void (*)(uint8_t*, int, int32_t, void*)>(0x6952e0)(an, 0, id, nullptr);
+        uint8_t* ac = *(uint8_t**)(an + 0x40); *(float*)(ac + 0x10) = 1.0f;
+        float* fc = *(float**)(ac + 0x20);
+        fc[0] = (*(float (**)(void*, float, float, float))((uint8_t*)fc + 0x10))(*(void**)((uint8_t*)fc + 0x18), 0.0f, fc[1], fc[2]);
+    }
 }
+HOOK_DEFINE_INLINE(GessoCtor8Hook) {                      /* G1 0x27334 `ldp x29,x30,[sp,#0x30]`: fine del ctor 0x270a0 (x19 = this) */
+    static void Callback(exl::hook::InlineCtx* c) {
+        if (!gesso8::on) return;
+        auto* e = (gesso8::Ext*)((uint8_t*)c->X[19] + 0x4c8); memset(e, 0, sizeof(*e));
+        for (int j = 0; j < 4; j++) e->bone[j] = -1;                         /* come 0x2711c */
+        e->magic = gesso8::kMagic;
+        if (gesso8::g1Log < 16) { gesso8::g1Log++; Logging.Log("[mk8dx-8p] fx8 G1: Calamaro %p", (void*)c->X[19]); }
+    }
+};
+HOOK_DEFINE_INLINE(GessoModels8Hook) {                    /* G2 0x28790: fine di 0x285b4, stesse chiamate di 0x286b0..0x2878c */
+    static void Callback(exl::hook::InlineCtx* c) {
+        uint8_t* o = (uint8_t*)c->X[19];
+        gesso8::Ext* e = gesso8::Of(o);
+        if (gesso8::g2Log < 16) { gesso8::g2Log++; Logging.Log("[mk8dx-8p] fx8 G2: Calamaro %p ext %p split %d modelli extra %d", o, e, view8::split, e ? gesso8::N() : 0); }
+        if (!e) return;
+        struct Sv { uintptr_t vt; const char* s; } foot{c->X[23], (const char*)c->X[22]}, atk{c->X[23], (const char*)c->X[24]};
+        for (int j = 0; j < gesso8::N(); j++) {
+            mk8dx::Fn<void (*)(uint8_t*, const char*, const char*, uint8_t**, uint8_t**, void*, int)>(0x17034)(
+                o, (const char*)c->X[20], (const char*)c->X[21], &e->model[j], &e->anim[j], nullptr, 0);
+            if (!e->model[j] || !e->anim[j]) continue;
+            e->animId[j] = mk8dx::Fn<int32_t (*)(uint8_t*, Sv*)>(0x695664)(e->anim[j], &atk);
+            e->bone[j]   = mk8dx::Fn<int32_t (*)(uint8_t*, Sv*)>(0x68f8fc)(e->model[j], &foot);
+        }
+    }
+};
+HOOK_DEFINE_INLINE(GessoReset8Hook) {                     /* G3 0x28994 `ret` di 0x288dc (x0 = this) */
+    static void Callback(exl::hook::InlineCtx* c) {
+        uint8_t* o = (uint8_t*)c->X[0]; gesso8::Ext* e = gesso8::Of(o); if (!e) return;
+        for (int j = 0; j < 4; j++) { memcpy(e->mtx[j], o + 0x358, 0x30); memset(e->pos[j], 0, 12); e->fade[j] = 0; e->flag[j] = 0; }
+    }
+};
+HOOK_DEFINE_INLINE(GessoLauncher8Hook) {                  /* G4 0x27b9c: w21 = slot del lanciatore (csinv -> -1), w20 = kart */
+    static void Callback(exl::hook::InlineCtx* c) {
+        if ((int32_t)c->W[21] != -1) return;
+        int s = gesso8::SlotOf((int32_t)c->W[20]); if (s >= 4 && gesso8::on) c->W[21] = s;
+    }
+};
+HOOK_DEFINE_INLINE(GessoTargets8Hook) {                   /* G7 0x27fbc: dopo i 4 test srotolati di 0x27ebc (x19 = this, w20 = colpito 0..2) */
+    static void Callback(exl::hook::InlineCtx* c) {
+        uint8_t* o = (uint8_t*)c->X[19]; gesso8::Ext* e = gesso8::Of(o); if (!e) return;
+        bool any = false;
+        for (int j = 0; j < gesso8::N(); j++) {
+            int k = view8::kartOf[4 + j];
+            if (k >= 0 && k < 12 && o[0x48c + k]) { e->flag[j] = 1; any = true; }
+        }
+        bool played = (c->W[20] & 1) || o[0x49b];                           /* 0x27f98 / 0x27f9c */
+        if (any && !played) {                                               /* = 0x27fa0..0x27fb8 */
+            int n = *(int32_t*)(o + 0x4a8); uint8_t* snd = *(uint8_t**)(o + 0x4b0);
+            mk8dx::Fn<void (*)(uint8_t*, uint8_t*)>(0x19520)(o, n > 3 ? snd + 0x48 : snd);
+        }
+        for (int j = 0; j < gesso8::N(); j++) {
+            if (!e->model[j]) continue;
+            mk8dx::Fn<void (*)(uint8_t*, uint32_t)>(0x68fb7c)(e->model[j], 1u << (4 + j));   /* = 0x27fc0..0x27fdc */
+            if (e->flag[j] && e->anim[j]) gesso8::Restart(e->model[j], e->anim[j], e->animId[j]);
+        }
+        if (gesso8::g7Log < 8) { gesso8::g7Log++; Logging.Log("[mk8dx-8p] fx8 G7: Calamaro %p bersagli 4..7 %d%d%d%d suono %d", o,
+                                                               e->flag[0], e->flag[1], e->flag[2], e->flag[3], any && !played); }
+    }
+};
+HOOK_DEFINE_INLINE(GessoPlace8Hook) {                     /* G8 0x28394: uscita "kart non fra gli slot 0..3" di 0x282f0 (x20 = this, w19 = kart) */
+    static void Callback(exl::hook::InlineCtx* c) {
+        uint8_t* o = (uint8_t*)c->X[20]; int k = (int32_t)c->W[19];
+        int s = gesso8::SlotOf(k); if (s < 4 || !gesso8::Of(o)) return;
+        mk8dx::Fn<void (*)(uint8_t*, int, int, int)>(0x28d30)(o, s - 1, k, s);   /* come 0x28374..0x28390 */
+    }
+};
+template <int RB, size_t OFF, size_t STRIDE, size_t DISP> struct GessoBase8 {   /* base clampata -> campo dello slot nell'estensione */
+    static void Fix(exl::hook::InlineCtx* c, int s, uint8_t* o) {
+        if (s < 4 || s > 7) return;
+        gesso8::Ext* e = gesso8::Of(o); if (!e) return;
+        c->X[RB] = (uintptr_t)e + OFF + (s - 4) * STRIDE - DISP;
+    }
+};
+HOOK_DEFINE_INLINE(GessoFade8Hook) {                      /* G6 0x27d14 / G10 0x28e0c `ldr s0,[x9,#0x470]` (w21 = slot, x19 = this) */
+    static void Callback(exl::hook::InlineCtx* c) { GessoBase8<9, offsetof(gesso8::Ext, fade), 4, 0x470>::Fix(c, (int32_t)c->W[21], (uint8_t*)c->X[19]); }
+};
+HOOK_DEFINE_INLINE(GessoMtx8Hook) {                       /* G11 0x28ed8: x9 = base delle 12 str [x9,#0x358..0x384] */
+    static void Callback(exl::hook::InlineCtx* c) { GessoBase8<9, offsetof(gesso8::Ext, mtx), 0x30, 0x358>::Fix(c, (int32_t)c->W[21], (uint8_t*)c->X[19]); }
+};
+HOOK_DEFINE_INLINE(GessoPos8Hook) {                       /* G12 0x28f40 `str w10,[x8,#0x3e8]`: x8 = base della posizione */
+    static void Callback(exl::hook::InlineCtx* c) { GessoBase8<8, offsetof(gesso8::Ext, pos), 0xc, 0x3e8>::Fix(c, (int32_t)c->W[21], (uint8_t*)c->X[19]); }
+};
+HOOK_DEFINE_INLINE(GessoFrame8Hook) {                     /* G13 0x28bb8: dopo il ciclo `cmp x25,#3` di 0x28998, corpo 0x28a9c..0x28ba0 per 4.. */
+    static void Callback(exl::hook::InlineCtx* c) {
+        uint8_t* o = (uint8_t*)c->X[19]; gesso8::Ext* e = gesso8::Of(o); if (!e) return;
+        auto mask = mk8dx::Fn<void (*)(uint8_t*, uint32_t)>(0x68fb7c);
+        for (int j = 0; j < gesso8::N(); j++) {
+            uint8_t* m = e->model[j]; if (!e->flag[j] || !m || !e->anim[j]) continue;
+            int k = view8::kartOf[4 + j];
+            uint8_t* ko = mk8dx::Fn<uint8_t* (*)(uint8_t*, int)>(0x1120c)(o, k);
+            if (ko && (mk8dx::Fn<uint32_t (*)(uint8_t*)>(0x142378)(ko) & 1)) mask(m, 0);
+            else if (k >= 0 && k < 12 && o[0x480 + k]) mask(*(uint8_t**)(o + 0x98), 0);   /* come 0x28b04 (il gioco nasconde il principale) */
+            else mask(m, 1u << (4 + j));
+            float* fc = *(float**)(*(uint8_t**)(e->anim[j] + 0x40) + 0x20);
+            fc[0] = (*(float (**)(void*, float, float, float))((uint8_t*)fc + 0x10))(*(void**)((uint8_t*)fc + 0x18), fc[0] + 1.0f, fc[1], fc[2]);
+            e->mtx[j][3] = e->pos[j][0]; e->mtx[j][7] = e->pos[j][1]; e->mtx[j][11] = e->pos[j][2];
+            m[0x98] |= 1; memcpy(m + 0x50, e->mtx[j], 0x30);
+            mk8dx::Fn<void (*)(uint8_t*, int)>(0x691538)(m, 3); mk8dx::Fn<void (*)(uint8_t*)>(0x691dd0)(m);
+        }
+    }
+};
+HOOK_DEFINE_INLINE(GessoInkSlot8Hook) {                   /* G15 0x27484 `cmp w0,w21` in 0x27418 (w21 = kart, w22 = slot) */
+    static void Callback(exl::hook::InlineCtx* c) {
+        int k = (int32_t)c->W[21], s = gesso8::SlotOf(k);
+        if ((int32_t)c->W[0] != k && s >= 4 && gesso8::Of((uint8_t*)c->X[20])) { c->W[0] = k; c->W[22] = s; }
+    }
+};
+HOOK_DEFINE_INLINE(GessoInkModel8Hook) {                  /* G17 0x27514 `ldr x22,[x9,#0x328]` (w22 = slot, x20 = this) */
+    static void Callback(exl::hook::InlineCtx* c) {
+        int s = (int32_t)c->W[22]; if (s < 4 || s > 7) return;
+        gesso8::Ext* e = gesso8::Of((uint8_t*)c->X[20]); if (!e || !e->model[s - 4]) return;
+        c->X[9] = (uintptr_t)&e->model[s - 4] - 0x328; c->X[23] = (uintptr_t)&e->bone[s - 4] - 0x418;
+    }
+};
+HOOK_DEFINE_INLINE(GessoClear8Hook) {                     /* G18 0x27814: uscita di 0x277d4 (x19 = this, w20 = kart "pulito") */
+    static void Callback(exl::hook::InlineCtx* c) {
+        uint8_t* o = (uint8_t*)c->X[19]; int s = gesso8::SlotOf((int32_t)c->W[20]); gesso8::Ext* e = gesso8::Of(o);
+        if (e && s >= 4 && e->model[s - 4]) mk8dx::Fn<void (*)(uint8_t*, uint32_t)>(0x68fb7c)(e->model[s - 4], 0);   /* come 0x27864..0x27878 */
+    }
+};
 HOOK_DEFINE_INLINE(GessoInk8Hook) {                       /* G14 0x283f8 `cmp w0,w20` (w0 = 0x86eb1c(3), w20 = kart colpito) */
     static void Callback(exl::hook::InlineCtx* c) {
         int k = (int32_t)c->W[20];
@@ -5502,6 +5647,25 @@ extern "C" void exl_main(void* x0, void* x1) {
             ScreenLayer8Hook::InstallAtOffset(0x14f0b4); ScreenLayer8Hook::InstallAtOffset(0x14fcfc);
             Logging.Log("[mk8dx-8p] fx8: E3d/A1(5)/A2(2) installati");
         } else Logging.Log("[mk8dx-8p] fx8: parole inattese, effetti a schermo 5-8 (E3d/A1/A2) NON attivati");
+    }
+    {   /* Calamaro passi B/C (step9_calamaro.md): tutto o niente */
+        const uint32_t w[][2] = {{0x29bd4, 0x52809900}, {0x27334, 0xa9437bfd}, {0x28790, 0xa9457bfd}, {0x28994, 0xd65f03c0},
+                                 {0x27b9c, 0xb9442a68}, {0x27c74, 0x8b29cd0b}, {0x27d14, 0xbd447120}, {0x27fbc, 0xf9419660},
+                                 {0x28394, 0xa9427bfd}, {0x28d64, 0x8b29cd0b}, {0x28e0c, 0xbd447120}, {0x28ed8, 0xb94003ea},
+                                 {0x28f40, 0xb903e90a}, {0x28bb8, 0xa9457bfd}, {0x27484, 0x6b15001f}, {0x274d0, 0x8b294d0b},
+                                 {0x27514, 0xf9419536}, {0x27814, 0xa9417bfd}};
+        bool ok = true; for (auto& x : w) ok = ok && *reinterpret_cast<uint32_t*>(base + x[0]) == x[1];
+        if (ok) {
+            input::Patch(0x29bd4, 0x52809900, 0x5280c600, "fx8 G0 oggetto Calamaro 0x4c8 -> 0x630");
+            gesso8::on = true;
+            GessoCtor8Hook::InstallAtOffset(0x27334); GessoModels8Hook::InstallAtOffset(0x28790); GessoReset8Hook::InstallAtOffset(0x28994);
+            GessoLauncher8Hook::InstallAtOffset(0x27b9c); ScreenLayer8Hook::InstallAtOffset(0x27c74); GessoFade8Hook::InstallAtOffset(0x27d14);
+            GessoTargets8Hook::InstallAtOffset(0x27fbc); GessoPlace8Hook::InstallAtOffset(0x28394); ScreenLayer8Hook::InstallAtOffset(0x28d64);
+            GessoFade8Hook::InstallAtOffset(0x28e0c); GessoMtx8Hook::InstallAtOffset(0x28ed8); GessoPos8Hook::InstallAtOffset(0x28f40);
+            GessoFrame8Hook::InstallAtOffset(0x28bb8); GessoInkSlot8Hook::InstallAtOffset(0x27484); ScreenLayer8Hook::InstallAtOffset(0x274d0);
+            GessoInkModel8Hook::InstallAtOffset(0x27514); GessoClear8Hook::InstallAtOffset(0x27814);
+            Logging.Log("[mk8dx-8p] fx8: Calamaro 5-8 (G0-G18) installato");
+        } else Logging.Log("[mk8dx-8p] fx8: parole inattese, calamaro davanti alla camera 5-8 NON attivato");
     }
     if (*reinterpret_cast<uint32_t*>(base + 0x283f8) == 0x6b14001f && *reinterpret_cast<uint32_t*>(base + 0x283fc) == 0x54000981) {
         GessoInk8Hook::InstallAtOffset(0x283f8); Logging.Log("[mk8dx-8p] fx8: G14 installato");
