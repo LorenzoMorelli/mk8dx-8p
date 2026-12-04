@@ -3336,10 +3336,28 @@ HOOK_DEFINE_TRAMPOLINE(MatUseHook) {                      /* 0x11dc0c d101c3ff (
     static void Callback(void* p, void* x1) { if (!p) { static int n; if (n++ < 8) Logging.Log("[mk8dx-8p] guardia: 0x11dc0c con NULL da main+%lx",
                                                           (uintptr_t)__builtin_return_address(0) - mk8dx::Base()); return; } Orig(p, x1); }
 };
+/* footer8 (step5_plan_C.md §2.5 "C-bis"): entrando nella selezione personaggi (0x4b82b8) e kart (0x4c17dc) il gioco assegna il footer (OK/Indietro)
+   al pad 4 = tocco con 0x4c9b50(footer, 4) (catena srotolata p = 0..4: bit p in footer+0x1a8 e +0x88 dei pulsanti +0x2a0/+0x2a8). In 5-8 il pad 4
+   e' P5: la sua A premeva anche l'OK del footer (evento 0x64, 0x4bbd58 -> A sintetica sul pad del primo giocatore non confermato, +0x900).
+   Come per C2 (GetPad(4) -> GetPad(8)), in 5-8 il proprietario "tocco" diventa il pad 8. Unici chiamanti con p = 4: 0x4b82bc e 0x4c17e0. */
+HOOK_DEFINE_TRAMPOLINE(FooterOwner8Hook) {                  /* 0x4c9b50 a9be4ff4 (footer, p) */
+    static void Callback(uint8_t* f, int32_t p) {
+        Orig(f, p);
+        if (p != 4 || !padui::active8 || !f) return;
+        uint32_t* m[3] = {(uint32_t*)(f + 0x1a8), nullptr, nullptr};
+        if (uint8_t* b = *(uint8_t**)(f + 0x2a0)) m[1] = (uint32_t*)(b + 0x88);
+        if (uint8_t* b = *(uint8_t**)(f + 0x2a8)) m[2] = (uint32_t*)(b + 0x88);
+        for (uint32_t* x : m) if (x) *x = (*x & ~0x10u) | 0x100u;
+        Logging.Log("[mk8dx-8p] footer8: footer %p da main+%lx al pad tocco 8: 1a8=%x OK 88=%x Indietro 88=%x", f,
+                    (uintptr_t)__builtin_return_address(0) - mk8dx::Base(), *m[0], m[1] ? *m[1] : 0, m[2] ? *m[2] : 0);
+    }
+};
 HOOK_DEFINE_TRAMPOLINE(SelEventDiagHook) {               /* 0x4bbd18 vt92 selezione (pagina, evento): diagnosi P8 (solo log) */
     static void Callback(uint8_t* page, uint8_t* ev) {
         uint32_t p = ev ? *(uint32_t*)(ev + 0x2c) : 99;
         static int n;
+        if (ev && *(int32_t*)(ev + 0x8) == 0x64) { static int m; if (m++ < 16)       /* footer8: OK del footer (0x4bbd58 -> A sul pad di +0x900) */
+            Logging.Log("[mk8dx-8p] footer8: evento OK del footer tipo=%d pad=%u pagina+0x900=%d", *(int32_t*)(ev + 0x28), p, *(int32_t*)(page + 0x900)); }
         if (p >= 4 && p < 8 && n < 120) { n++; int32_t* q = (int32_t*)(page + 0xa28);
             Logging.Log("[mk8dx-8p] P8diag: evento id=%d tipo=%d slot=%u (stato slot %d) pagina=%x", *(int32_t*)(ev + 0x8), *(int32_t*)(ev + 0x28), p,
                         q[2 * p], *(int32_t*)(page + 0xe8)); }
@@ -5484,6 +5502,10 @@ extern "C" void exl_main(void* x0, void* x1) {
             PadSetHook::InstallAtOffset(0x8bf040);
             GetPadHook::InstallAtOffset(0x8bf158);
             PadCalcAllHook::InstallAtOffset(0x8bf058);
+            if (*reinterpret_cast<uint32_t*>(base + 0x4c9b50) == 0xa9be4ff4 && *reinterpret_cast<uint32_t*>(base + 0x4c9cf4) == 0x321c0108
+                && *reinterpret_cast<uint32_t*>(base + 0x4b82b8) == 0x321e03e1 && *reinterpret_cast<uint32_t*>(base + 0x4c17dc) == 0x321e03e1) {
+                FooterOwner8Hook::InstallAtOffset(0x4c9b50); Logging.Log("[mk8dx-8p] footer8: footer della selezione al pad tocco 8 in 5-8 installato");
+            } else Logging.Log("[mk8dx-8p] footer8: parole inattese, footer della selezione NON spostato");
         } else Logging.Log("[mk8dx-8p] C: pad UI 4..7 NON attivati (B1 mancante o parole inattese)");
     }
     /* step 5 A1-M1: layout 6pl/8pl (solo nome del Page_Lyt e conteggio L_Name; nessuna patch di stringhe) */
