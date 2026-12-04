@@ -4810,10 +4810,12 @@ HOOK_DEFINE_TRAMPOLINE(AidsSaveHook) {                     /* 0x3fe040(cfg+0x1fa
     }
 };
 /* step 7 A: 0x50efa8(lyt, slot) imposta il frame PlayerPos = (slot&1)+2 (pari = HUD a sinistra): con 8 celle 4x2 il lato va per
-   colonna (colonne 1-2 a sinistra, 3-4 a destra, riferimento Switch 2) */
+   colonna (colonne 1-2 a sinistra, 3-4 a destra, riferimento Switch 2). Con 6 celle 3x2 (5-6 giocatori) Switch 2 ha tutte le celle
+   uguali, HUD a sinistra (step 9, riferimento video 6P) */
 HOOK_DEFINE_TRAMPOLINE(RaceViewSideHook) {
     static void Callback(uint8_t* lyt, int32_t slot) {
         if (view8::split == 8 && slot >= 0 && slot < 8) slot = ((slot & 3) < 2) ? 0 : 1;
+        else if (view8::split == 6 && slot >= 0 && slot < 8) slot = 0;
         Orig(lyt, slot);
     }
 };
@@ -4839,11 +4841,11 @@ HOOK_DEFINE_INLINE(ItemBoxCellHook) {                     /* 0x548024 `add x8,x2
 };
 HOOK_DEFINE_INLINE(ItemBoxSideHook) {                     /* 0x510a68 `orr w1,wzr,#1`, prima di 0x510a6c `tbnz w25,#0` */
     static void Callback(exl::hook::InlineCtx* ctx) {
-        if (view8::split != 8) return;
+        if (view8::split != 8 && view8::split != 6) return;
         uint8_t* b = (uint8_t*)ctx->X[19]; int c = ibox::CellOf(b);
         if (c < 0 || c > 7) return;
         ibox::who = b; ibox::w25 = ctx->W[25];
-        ctx->W[25] = ((c & 3) < 2) ? 0 : 1;
+        ctx->W[25] = (view8::split == 8 && (c & 3) >= 2) ? 1 : 0;     /* 6 celle: tutte N_All_01 come Switch 2 */
         static int logged; if (logged < 8) { logged++; Logging.Log("[mk8dx-8p] ibox: ItemBox %p cella %d k=%u -> lato %u", b, c, ibox::w25, ctx->W[25]); }
     }
 };

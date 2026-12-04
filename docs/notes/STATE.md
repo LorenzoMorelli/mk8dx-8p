@@ -132,6 +132,22 @@ Vedi STRUCTS.md. Riferimenti rapidi (4.0.1):
   "Main" a 8 viste anche con tipo scena 1, order8 attivo con m3d8::shown. Sonda m3d8::Probe nella selezione (frame 90/600, solo log).
 
 ## Problemi aperti
+- **Bug di P5/P6 sulla console (segnalati il 4 dic 2026, gare a 5-6, solo giocatori 5 e 6; P1-P4 normali)** [da analizzare]:
+  1. derapate senza effetti (scintille); 2. scia (slipstream) dietro a un altro kart non visibile; 3. Pallottolo Bill senza fuoco;
+  4. Calamaro: lo schermo non si macchia di nero; 5. kart di P5/P6 ogni tanto invisibile (forse al lancio del Calamaro);
+  6. HUD "invertito" (elemento e cella da ricostruire con una prova); 7. aiuti nella selezione personaggi che non cambiano
+  (dettaglio da ricostruire con una prova). Ipotesi di partenza [IPOTESI]: 1-5 = sistema effetti/schermo per vista ancora a 4
+  (0x108a2c `cmp x27,#4`, 0x3d230 `slot+2`, maschera effetti `slot<=3 ? 1<<slot : 0xffff` come nel Lakitu 0x10f168).
+  Prova in Eden 4 dic (6P): aiuti di P5/P6 fermi nella selezione [VERIFICATO]; analisi step9_aiuti_selezione.md (maschere +0x88
+  del pulsante e +0x1a8 della pagina 0x12 ancora a 4). Calamaro: step9_schermo_visibilita.md (gruppo ptcl 0x1f+k cercato solo in
+  Scene+0xb0[0..3]: 0x1093e4, 0x14fc28). HUD 5-6P: il lato segue la parita' (0x50efa8 `slot&1`, ItemBox `tbnz w25,#0`) perche'
+  RaceViewSideHook/ItemBoxSideHook agiscono solo con split 8. **Riferimento Switch 2 6P** (video pubblico YFqs2kucoyE, fotogrammi
+  a 1280x720, non in git) [VERIFICATO]: le 6 celle sono identiche, nessuna speculare: riquadro oggetti in alto a sinistra con
+  cerchietto a sinistra (cella 1: cerchio grande ~(85,57), piccolo ~(48,37)), monete/giri in basso a sinistra (x~43, y~323),
+  posizione in basso a destra (x~335-385). 5P e 7P: nessun riferimento trovato [IPOTESI: 5P come il 6P, 7P come l'8P].
+  **HUD 5-6P corretto (4 dic)** [VERIFICATO in Eden]: RaceViewSideHook slot 0 e ItemBoxSideHook W25 = 0 per tutte le celle con split 6.
+  Screenshot 6P 14:51 (a 1280x720): cella 1 monete x 41 y 325, posizione x 327-390, riquadro di P5 (87,60): entro 3 px dal riferimento.
+  5P e 4P provati dall'utente: ok (4P invariato).
 - **Lettura GPU non mappata: comportamento del gioco originale in Eden (chiuso 5-6 nov)**. `Unmapped Device ReadBlock` (4 KiB) una volta per
   sessione al caricamento di una scena di gara (prima partenza o 3a-4a gara), **anche senza mod** (0x36A6A000; con la mod 0x3CE65000/0x3CE05000,
   layout diverso). Log del driver (Service.NVDRV:Debug, step8_data (dati non pubblicati)/eden_log_nvdrv_lettura_20261105.txt): il gioco smappa/libera in blocco
