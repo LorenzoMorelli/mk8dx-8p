@@ -19,7 +19,8 @@ Update 4.0.1 added 5–8 player local split-screen, but only on Switch 2. This m
 - races in 3×2 and 4×2 split-screen with the full HUD, and a spectator camera in the empty cell with 5 or 7 players;
 - pause, results and complete Grand Prix.
 
-Tested on the [Eden](https://eden-emu.dev) emulator and on a real Switch 1 ([details](docs/INSTALL.md#tested)).
+Tested on a real Switch 1 with 5 and 6 players, docked and handheld, and on the [Eden](https://eden-emu.dev) emulator with up to 8
+players ([details](docs/INSTALL.md#tested)).
 
 ## Requirements
 

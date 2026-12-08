@@ -37,7 +37,7 @@ To uninstall, delete the `mk8dx-8p` folder.
 ## Tested
 | where | what |
 |---|---|
-| Switch 1, Atmosphère, docked | boot, menus, races and Grand Prix with **5 and 6 players** |
+| Switch 1, Atmosphère, docked and handheld | boot, menus, races, pause and Grand Prix with **5 and 6 players**, no graphical glitches |
 | Eden emulator v0.2.1 | everything up to **8 players** (selection, races, pause, Grand Prix with results) |
 
-Not tested yet on hardware: 7–8 players, handheld mode.
+Not tested yet on hardware: 7–8 players.

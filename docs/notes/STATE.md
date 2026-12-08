@@ -198,7 +198,8 @@ Vedi STRUCTS.md. Riferimenti rapidi (4.0.1):
 - Il main.npdm rigenerato non è firmato: ok per Eden/Atmosphère, non per firmware stock (limite strutturale: la mod gira solo con CFW).
 - **Pacchetti**: `scripts/package.sh` -> dist/mk8dx-8p-{release,diagnostic}-<commit>/ + zip (atmosphere/contents/0100152000022000/exefs/
   subsdk9 + main.npdm, README.md = docs/INSTALL.md, SHA256SUMS). Nessuna cartella romfs: i layout 8pl sono gia' nella RomFS 4.0.1.
-  Console: avvio, gare e GP a 5 e 6 ok (dock). **Non ancora provati su console: 7-8 giocatori e modalita' portatile.**
+  Console: avvio, gare, pausa e GP a 5 e 6 ok, in dock e in portatile, anche con la build del 4 dic (pausa/footer) [riferito dall'utente,
+  8 dic]. Nessun difetto grafico sulla console. **Non ancora provati su console: 7-8 giocatori.**
 - **Regressione 1-4P: fatta (6 nov, col sanitizer)**: gara 1P completa con risultati, 2P e 3P brevi, 4P con pausa/ripresa: 0 arresti, nessun
   errore di Eden (step8_data (dati non pubblicati)/eden_log_regressione_1234p_20261106.txt). GP a 4 completo verificato il 5 nov.
 - [RISOLTO 4 nov] Logo di arrivo (FinishLogo) nelle celle 5-8: presente (sessione del 4 nov sera).
@@ -329,6 +330,10 @@ con una gara completa; restano C1 colori righe P5-P8 (palette a 8, step 5b), C2 
 Premio completo: rimandati al PC veloce con la regressione 1P/4P. L'helper "gara a 1 giro" (D1/D2) è stato provato e rimosso su richiesta dell'utente.
 
 ## Prossima azione
+**Licenza (8 dic 2026)**: i file propri della mod sono GPL-2.0-or-later (intestazioni SPDX, README), anche per i commit precedenti;
+`src/exlaunch_patch/` e il binario restano GPL-2.0-only (exlaunch/Atmosphère). Motivo: richiesta di MK8-online (ricompilazione statica,
+GPL-3.0-or-later) di includere un port di main.cpp; l'utente vuole che chiunque possa usare il codice. Bugfix dal loro port: graditi,
+riportabili nella mod solo se concessi anche sotto GPL-2.0-or-later.
 **Stato (6 nov 2026 sera): pubblicata la release v0.1.0** (tag sul commit cfd47bb, zip `mk8dx-8p-release-cfd47bb.zip` allegato dalla CI).
 README riscritto (screenshot 2×2, installazione su Switch e su Eden, link "latest release"), sviluppo spostato in docs/DEVELOPMENT.md,
 istruzioni Eden anche in docs/INSTALL.md (README dello zip). Fase attuale: **attesa delle issue dei tester** e prove dell'utente.
@@ -355,8 +360,9 @@ Prossimi passi, da concordare con l'utente:
 1. Issue dei tester: smistarle; per i crash su console servono il `.log` di `/atmosphere/crash_reports/` (X03..X07) e il numero di giocatori.
 2. Regressione in Eden della build release (MK8DX_LOG=0) col sanitizer: verificato solo l'avvio (e' la build che scaricano tutti; la
    build con log del commit 2fe8522 e' stata provata il 6 nov sera).
-3. Prove su console a 7-8 giocatori e in modalita' portatile.
-4. Verde/viola intermittente (Problemi aperti): se ricompare, cattura con F12 di RenderDoc.
+3. Prove su console a 7-8 giocatori (5-6 in dock e portatile: ok, 8 dic).
+4. Verde/viola intermittente (Problemi aperti): solo in Eden (circa 1 gara su 10), mai visto sulla console [riferito dall'utente, 8 dic];
+   priorita' bassa. Se serve, cattura con F12 di RenderDoc.
 5. Facoltativo: modello per le issue (`.github/ISSUE_TEMPLATE/`).
 **Test "sanitizer"** consigliato dopo ogni modifica di rilievo: Eden con `use_gdbstub=true` + `tools/debug/start.sh` +
 `tools/debug/recloop.sh` (con lo stub Eden si ferma a ogni lettura non mappata; recloop registra pc/lr/registri/bt in rec.log e

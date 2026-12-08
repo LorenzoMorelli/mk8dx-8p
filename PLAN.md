@@ -52,6 +52,6 @@ The submodule is never modified. If an exlaunch update changes the patched lines
 
 ## Known issues
 
-- Intermittent lighting/tint glitch seen a few times in Eden (whole scene green or purple for one race, also in 1P); not reproduced on
-  hardware so far. The texture descriptor ring is healthy when it happens. Next step: a RenderDoc capture of the affected frame.
-- Not tested on hardware: 7–8 players, handheld mode.
+- Intermittent lighting/tint glitch in Eden only (whole scene green, purple or red for one race, about one race in ten, also in 1P); never
+  seen on hardware. The texture descriptor ring is healthy when it happens. Next step, if needed: a RenderDoc capture of the affected frame.
+- Not tested on hardware: 7–8 players.
