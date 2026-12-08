@@ -3,11 +3,11 @@
 Exlaunch module (`subsdk9`) that enables 5–8 player local split-screen in Mario Kart 8 Deluxe 4.0.1 on Switch 1.
 Read [PLAN.md](PLAN.md) (architecture) and [STRUCTS.md](STRUCTS.md) (reconstructed structures) before changing hooks.
 
-- **Language:** the maintainer works in Italian: answer in Italian. Code comments are in Italian; public docs (README, PLAN, STRUCTS,
-  docs/) are in English.
+- **Language:** the maintainer works in Italian: answer in Italian. Everything written into the repository is in English: code comments,
+  log messages, docs (README, PLAN, STRUCTS, docs/) and the analysis notes in docs/notes/.
 - **Machine-specific settings** (emulator path, GPU, console) go in `CLAUDE.local.md` (git-ignored).
-- **Notes:** development state and analysis reports (Italian) are in [docs/notes/](docs/notes/). Read `docs/notes/STATE.md`
-  ("Prossima azione", "Problemi aperti") at the start of a session and update it at the end. `prompt.md` (repo root, git-ignored) is the
+- **Notes:** development state and analysis reports are in [docs/notes/](docs/notes/). Read `docs/notes/STATE.md`
+  ("Next action", "Open issues") at the start of a session and update it at the end. `prompt.md` (repo root, git-ignored) is the
   hand-over prompt for the next session. Notes must not contain Nintendo material: no disassembly listings (single-instruction citations
   are fine), screenshots of the game, logs with game data, saves or keys. Things worth remembering across sessions go in this file.
 
@@ -46,7 +46,7 @@ EDEN_DIR=… scripts/deploy.sh && EDEN_DIR=… MK8D_GAME=… scripts/run-eden.sh
   `build/exlaunch/build/.mk8dx-flags`). Line numbers of patched files also end up in the build-id: keep them when editing a patch if the
   binary must stay byte-identical.
 - After every Eden start check `$EDEN_DIR/user/log/eden_log.txt`: `LoadDir` points to the expected mod folder, the line
-  `patch 7c P1 0xcf040 …`, 34 lines `patch 7d`, `7d: raceMgr … a 20 entry`, `trampolini usati N / 655`, and `Report: Device:` (GPU).
+  `patch 7c P1 0xcf040 …`, 34 lines `patch 7d`, `7d: raceMgr … with 20 entries`, `trampolines used N / 655`, and `Report: Device:` (GPU).
   Missing lines usually mean an old binary is loaded or a hook group was disabled by an unexpected word.
 - Log lines are long: use `grep -o "key[^\[]*"` or split them with Python. Eden caps its log at 100 MB (verbose filters fill it fast).
 - Close Eden before editing `user/config/qt-config.ini` (it rewrites the file on exit). To enable an option also set `<key>\default=false`.
