@@ -332,7 +332,8 @@ Grand Prix: deferred to the fast PC with the 1P/4P regression. The "1-lap race" 
 **Release v0.2.0 (8 Dec 2026)**: tag on commit fece237, zip attached by the CI (latest release), renamed by hand to `mk8dx-8p-release-v0.2.0.zip`; from now on
 `scripts/package.sh` names packages after the tag.
 Contains the 4 Dec P5-P8 fixes (effects 5-8, HUD 5-6, assists, quit dialog, selection footer), the GPL-2.0-or-later licence and the
-English translation. Release description: pasted by the user on GitHub (no `gh` here).
+English translation. Release notes of v0.2.0 and v0.1.0 written with `gh` (now installed); the v0.1.0 zip was renamed too
+(`mk8dx-8p-release-v0.1.0.zip`). Repository description and topics set on GitHub; bug report form in `.github/ISSUE_TEMPLATE/`.
 **License (8 Dec 2026)**: the mod's own files are GPL-2.0-or-later (SPDX headers, README), also for the previous commits;
 `src/exlaunch_patch/`, the exlaunch templates in src/program (setting, loggers, version, offsets) and the binary stay GPL-2.0-only (exlaunch/Atmosphère). Reason: request from MK8-online (static recompilation,
 GPL-3.0-or-later) to include a port of main.cpp; the user wants anyone to be able to use the code. Bugfixes from their port: welcome,
@@ -358,15 +359,15 @@ P5-P8 variant window (6 Nov): the frame stayed after choosing the costume -> CwD
 verified in Eden. Intermittent graphical glitch seen again in 8P (purple, step8_data (unpublished data)/viola_8p_*.png): descriptor
 ring healthy (0 failed, with the debugger), it disappears at the next race.
 Next steps, to be agreed with the user:
-0. (4 Dec) P5/P6 bugs: try on the console the build with the 5-8 effects (drifts, slipstream, Bullet Bill, Blooper, Lakitu, HUD, assists) and
-   verify whether the invisible kart (point 5 of the Open issues) reappears.
+0. (4 Dec) P5/P6 bugs: the build with the 5-8 effects, pause dialog and footer fixes works on the console at 5-6 players, docked and
+   handheld [reported by the user, 8 Dec]. Still to watch: the invisible kart (point 5 of the Open issues), not reported again.
 1. Testers' issues: triage them; for console crashes the `.log` from `/atmosphere/crash_reports/` (X03..X07) and the number of players are needed.
 2. Eden regression of the release build (MK8DX_LOG=0) with the sanitizer: only the startup was verified (it is the build everyone downloads; the
    log build of commit 2fe8522 was tried on the evening of 6 Nov).
 3. Console tests with 7-8 players (5-6 docked and handheld: OK, 8 Dec).
 4. Intermittent green/purple (Open issues): only in Eden (about 1 race in 10), never seen on the console [reported by the user, 8 Dec];
    low priority. If needed, capture with RenderDoc's F12.
-5. Optional: template for issues (`.github/ISSUE_TEMPLATE/`).
+5. Issue template: done (bug report form, 8 Dec).
 **"Sanitizer" test** recommended after every significant change: Eden with `use_gdbstub=true` + `tools/debug/start.sh` +
 `tools/debug/recloop.sh` (with the stub Eden stops at every unmapped read; recloop records pc/lr/registers/bt in rec.log and
 resumes). The stub accepts only ONE connection: if gdb dies, Eden must be restarted. Never `pkill -f`/`pgrep -f` with script names (also in the

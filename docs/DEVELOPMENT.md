@@ -16,10 +16,10 @@ Docker with `devkitpro/devkita64`:
 git submodule update --init
 scripts/build.sh                 # release build -> build/exlaunch/deploy/{subsdk9,main.npdm}
 MK8DX_LOG=1 scripts/build.sh     # with debug log lines "[mk8dx-8p]" (svcOutputDebugString)
-scripts/package.sh               # dist/mk8dx-8p-{release,diagnostic}-<commit>/ + zip
+scripts/package.sh               # dist/mk8dx-8p-{release,diagnostic}-<tag or commit>/ + zip
 ```
 CI (`.github/workflows/build.yml`) builds the release package on every push (`DKP_NATIVE=1` builds inside the container without Docker)
-and attaches the zip to the GitHub release when a `v*` tag is pushed.
+and attaches the zip (`mk8dx-8p-release-<tag>.zip`) to the GitHub release when a `v*` tag is pushed.
 
 **Build options** (environment variables, full list at the top of `scripts/build.sh`):
 

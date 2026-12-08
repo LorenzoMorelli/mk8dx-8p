@@ -33,7 +33,7 @@ Read [PLAN.md](PLAN.md) (architecture) and [STRUCTS.md](STRUCTS.md) (reconstruct
 ```sh
 scripts/build.sh                    # release (MK8DX_LOG=0, MK8DX_EXCDIAG=1)
 MK8DX_LOG=1 scripts/build.sh        # emulator/diagnostic build: REQUIRED for Eden, the checks below rely on the log
-scripts/package.sh                  # dist/mk8dx-8p-{release,diagnostic}-<commit>/
+scripts/package.sh                  # dist/mk8dx-8p-{release,diagnostic}-<tag or commit>/
 EDEN_DIR=… scripts/deploy.sh && EDEN_DIR=… MK8D_GAME=… scripts/run-eden.sh
 ```
 - Build runs in Docker (`devkitpro/devkita64:latest`); `DKP_NATIVE=1` builds directly inside that image (CI). `build.sh` copies the
@@ -52,6 +52,9 @@ EDEN_DIR=… scripts/deploy.sh && EDEN_DIR=… MK8D_GAME=… scripts/run-eden.sh
 - Close Eden before editing `user/config/qt-config.ini` (it rewrites the file on exit). To enable an option also set `<key>\default=false`.
 - Kill Eden with `kill -9 $(pgrep -x eden.AppImage) $(pgrep -x eden)`. Never use `pkill -f`/`pgrep -f` with a pattern that also appears
   in your own command line (it kills the shell).
+- **Releases:** semantic tags `vX.Y.Z` on `main`. Pushing the tag starts the CI, which builds the release package and creates the GitHub
+  release with `mk8dx-8p-release-<tag>.zip`. Then write the release notes with `gh release edit <tag> --notes-file …` (English: what
+  changed for players, what was tested on hardware/Eden, what is not tested yet) and record the release in STATE.md. Ask before tagging.
 
 ## Debugging
 
