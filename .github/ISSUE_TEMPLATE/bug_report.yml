@@ -1,0 +1,65 @@
+name: Bug report
+description: Something does not work with 5–8 players (crash, wrong screen, controls, graphics)
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing! Please fill in what you can: the number of players and where you play matter most.
+  - type: input
+    id: version
+    attributes:
+      label: mk8dx-8p version
+      description: Release name (e.g. v0.2.0) or the commit written at the bottom of the README.md in the zip.
+      placeholder: v0.2.0
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Where do you play?
+      options:
+        - Switch 1 with Atmosphère
+        - Eden emulator
+        - Other (write it below)
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Console mode
+      options:
+        - Docked
+        - Handheld / tabletop
+        - Emulator
+  - type: dropdown
+    id: players
+    attributes:
+      label: Number of local players
+      options: ["5", "6", "7", "8", "1–4 (the mod should not change anything)"]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, what you saw. Which player (P1–P8) and which screen (menu, selection, race, pause, results).
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Grand Prix, 6 players
+        2. ...
+  - type: textarea
+    id: crash
+    attributes:
+      label: Crash report (Switch)
+      description: If the game crashed on Switch, attach the newest `.log` from `/atmosphere/crash_reports/` (drag the file here).
+  - type: textarea
+    id: other
+    attributes:
+      label: Anything else
+      description: Other mods or plugins (e.g. SaltyNX, FPS unlockers), game version (must be 4.0.1), emulator version/settings.
