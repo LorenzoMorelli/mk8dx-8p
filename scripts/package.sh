@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 Lorenzo Morelli
 # Pacchetti per Switch reale (Atmosphère). Uso: scripts/package.sh            (entrambe le varianti)
 #                                              VARIANTS=release scripts/package.sh   (solo la distribuibile, come la CI)
 # Varianti, stesso commit:

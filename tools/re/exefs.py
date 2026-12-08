@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 Lorenzo Morelli
 # Extract exefs (section 0 PFS0) from an NCA using system libcrypto. Usage: exefs.py keys nca titlekey outdir
 import ctypes, ctypes.util, struct, sys, os
 

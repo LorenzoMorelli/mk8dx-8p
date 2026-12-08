@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 Lorenzo Morelli
 # Build subsdk9 + main.npdm with exlaunch inside the devkitpro/devkita64 Docker image.
 # Uso: scripts/build.sh [clean]          (build distribuibile: log spenti, diagnostica crash accesa)
 #      MK8DX_LOG=1 scripts/build.sh       (build per Eden e build "diagnostica": log accesi)

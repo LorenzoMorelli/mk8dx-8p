@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 Lorenzo Morelli
 # Avvia una sessione gdb persistente collegata allo stub GDB di Eden (use_gdbstub=true, porta 6543, UNA sola connessione).
 # I comandi arrivano dalla fifo run/in (vedi g.sh), l'uscita va in run/gdb.out. Uso: tools/debug/start.sh [porta]
 D="$(cd "$(dirname "$0")" && pwd)"; R="$D/run"; PORT="${1:-6543}"

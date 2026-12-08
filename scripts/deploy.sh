@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 Lorenzo Morelli
 # Install the built subsdk9 + main.npdm as an Eden mod (LayeredExeFS). Usage: scripts/deploy.sh [remove]
 set -e
 HERE="$(cd "$(dirname "$0")/.." && pwd)"

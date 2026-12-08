@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 Lorenzo Morelli
 import re,sys,bisect
 L=open(sys.argv[1]).read().split("\n")
 ins=re.compile(r"^\s*([0-9a-f]+):\s+\S+\s+(.*)$")

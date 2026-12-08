@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 Lorenzo Morelli
 # Decode a main.npdm (META/ACID/ACI0) into an npdmtool-compatible JSON (exlaunch config.json style).
 # Usage: npdm2json.py main.npdm [template.json] > config.json
 # With a template, the template's values are kept and only title_id, filesystem permissions,

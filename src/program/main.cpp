@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Lorenzo Morelli
 #include "lib.hpp"
 #include "lib/nx/kernel/svc.h"
 #include <cstddef>

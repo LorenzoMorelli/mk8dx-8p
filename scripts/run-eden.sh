@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 Lorenzo Morelli
 # Launch Eden (portable) with MK8D and tail its log. Usage: scripts/run-eden.sh
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 # EDEN_DIR = cartella di un Eden portabile (contiene eden.AppImage e user/)

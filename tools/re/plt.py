@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 Lorenzo Morelli
 # Map PLT stubs to imported symbol names and annotate a llvm-objdump listing.
 # Usage: plt.py main.bin main.asm out.asm  (writes annotated asm + prints stub map size)
 import struct, sys, re, subprocess

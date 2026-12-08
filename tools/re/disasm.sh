@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 Lorenzo Morelli
 # main NSO (decompresso o no) -> main.bin + main.syms + main.ann.asm (llvm-objdump annotato con i nomi delle importazioni PLT).
 # Uso: tools/re/disasm.sh <main (NSO dall'exefs dell'update 4.0.1)> <cartella di uscita>
 # Serve: python3 (con il modulo lz4 oppure lz4block.py qui accanto), llvm-objcopy, llvm-objdump.

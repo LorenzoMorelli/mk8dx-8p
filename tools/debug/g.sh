@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 Lorenzo Morelli
 # Manda comandi alla sessione di start.sh (uno per argomento) e stampa la nuova uscita. Esempi:
 #   tools/debug/g.sh "interrupt" ; tools/debug/g.sh "monitor get info" "x/4gx 0x..." ; tools/debug/g.sh "continue &"
 # WAIT = attesa massima in mezzi secondi (default 60). Con il bersaglio in esecuzione servono "interrupt" prima e "stepi" + "continue &" dopo.

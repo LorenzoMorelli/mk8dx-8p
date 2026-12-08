@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 Lorenzo Morelli
 # Find adrp/add (or adrp/ldr) references to given addresses in an annotated objdump listing.
 # Usage: xref.py main.asm addr [addr...]
 import re, sys

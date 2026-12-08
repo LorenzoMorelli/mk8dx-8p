@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 Lorenzo Morelli
 # Comandi gdb: setbase <hex> (base del main), fpchain (catena dei frame x29 con indirizzi main+off).
 import gdb
 BASE = 0  # base del main: "monitor get info" (riga TurboS.nss), poi "setbase <hex>"

@@ -2,7 +2,7 @@
 
 [![build](https://github.com/LorenzoMorelli/mk8dx-8p/actions/workflows/build.yml/badge.svg)](https://github.com/LorenzoMorelli/mk8dx-8p/actions/workflows/build.yml)
 [![release](https://img.shields.io/github/v/release/LorenzoMorelli/mk8dx-8p)](https://github.com/LorenzoMorelli/mk8dx-8p/releases/latest)
-[![license](https://img.shields.io/badge/license-GPL--2.0-blue)](LICENSE)
+[![license](https://img.shields.io/badge/license-GPL--2.0--or--later-blue)](#credits-and-license)
 
 **Play Mario Kart 8 Deluxe with up to 8 players in local split-screen on the original Switch.**
 
@@ -69,5 +69,12 @@ No Nintendo code or assets are included: only the mod's source code and offsets 
 
 ## Credits and license
 
-Built on [exlaunch](https://github.com/shadowninja108/exlaunch) by shadowninja108. GPL-2.0, like exlaunch (see [LICENSE](LICENSE)).
+Built on [exlaunch](https://github.com/shadowninja108/exlaunch) by shadowninja108.
+
+mk8dx-8p's own files (source code, scripts, tools and documentation) are licensed under the GNU General Public License,
+version 2 or (at your option) any later version (`GPL-2.0-or-later`, see [LICENSE](LICENSE)); this also
+applies to all earlier commits of this repository. The exlaunch fixes in
+`src/exlaunch_patch/` are derived from exlaunch and stay GPL-2.0-only, like exlaunch. The built module (`subsdk9`) includes
+exlaunch and Atmosphère code, so binary releases are distributed under GPL-2.0-only.
+
 Mario Kart is a trademark of Nintendo; this project is not affiliated with Nintendo.

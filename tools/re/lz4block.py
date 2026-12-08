@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 Lorenzo Morelli
 # Pure-Python LZ4 block decoder (fallback when the `lz4` module is not installed).
 def decompress(src, uncompressed_size):
     dst = bytearray(uncompressed_size)

@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 Lorenzo Morelli
 # Riprende l'esecuzione; a OGNI arresto registra in rec.log pc/lr/registri/backtrace e la riga "unmapped" del log di Eden,
 # poi stepi + continue. Uso: recloop.sh [secondi] ; stop con "touch tools/debug/run/rec.stop". Se il pc e' < 0x10000 (salto nullo) si ferma.
 D="$(cd "$(dirname "$0")" && pwd)"; R="$D/run"
