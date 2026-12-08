@@ -74,8 +74,9 @@ Built on [exlaunch](https://github.com/shadowninja108/exlaunch) by shadowninja10
 
 mk8dx-8p's own files (source code, scripts, tools and documentation) are licensed under the GNU General Public License,
 version 2 or (at your option) any later version (`GPL-2.0-or-later`, see [LICENSE](LICENSE)); this also
-applies to all earlier commits of this repository. The exlaunch fixes in
-`src/exlaunch_patch/` are derived from exlaunch and stay GPL-2.0-only, like exlaunch. The built module (`subsdk9`) includes
+applies to all earlier commits of this repository. Files derived from exlaunch stay
+GPL-2.0-only, like exlaunch: the fixes in `src/exlaunch_patch/`, `src/program/setting.hpp` and `src/program/loggers.hpp`
+(exlaunch templates with mk8dx-8p changes) and `src/program/version.hpp` and `src/program/offsets.hpp` (unchanged exlaunch templates). The built module (`subsdk9`) includes
 exlaunch and Atmosphère code, so binary releases are distributed under GPL-2.0-only.
 
 Mario Kart is a trademark of Nintendo; this project is not affiliated with Nintendo.

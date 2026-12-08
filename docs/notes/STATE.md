@@ -330,7 +330,7 @@ Grand Prix: deferred to the fast PC with the 1P/4P regression. The "1-lap race" 
 
 ## Next action
 **License (8 Dec 2026)**: the mod's own files are GPL-2.0-or-later (SPDX headers, README), also for the previous commits;
-`src/exlaunch_patch/` and the binary stay GPL-2.0-only (exlaunch/Atmosphère). Reason: request from MK8-online (static recompilation,
+`src/exlaunch_patch/`, the exlaunch templates in src/program (setting, loggers, version, offsets) and the binary stay GPL-2.0-only (exlaunch/Atmosphère). Reason: request from MK8-online (static recompilation,
 GPL-3.0-or-later) to include a port of main.cpp; the user wants anyone to be able to use the code. Bugfixes from their port: welcome,
 can be ported back into the mod only if also granted under GPL-2.0-or-later.
 **Status (6 Nov 2026 evening): release v0.1.0 published** (tag on commit cfd47bb, zip `mk8dx-8p-release-cfd47bb.zip` attached by the CI).

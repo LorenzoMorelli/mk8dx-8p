@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright (C) 2026 Lorenzo Morelli
+// SPDX-License-Identifier: GPL-2.0-only
+// Based on exlaunch (https://github.com/shadowninja108/exlaunch) by shadowninja108; mk8dx-8p changes (C) 2026 Lorenzo Morelli
 #pragma once
 
 #include "common.hpp"
