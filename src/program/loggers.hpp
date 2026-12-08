@@ -12,13 +12,13 @@ inline exl::log::LoggerMgr<
     exl::log::SvcLogger
 > LoggingImpl;
 
-/* 5 nov 2026: Logging.Log e' chiamato da piu' thread (principale, rendering, caricamento). Lo snprintf di newlib condivide un solo
-   stato globale (_impure_ptr): con "%f" _dtoa_r usa la freelist dei bigint (_Balloc/_Bfree), che senza lock si corrompeva
-   (letture a 0x300000 in _Balloc, viste con lo stub GDB di Eden; su Switch reale crash). Spinlock attorno a ogni riga.
-   5 nov sera: l'attesa con svcSleepThread(0) cede il core solo ai thread di PARI priorita': MainThread in attesa e Prepare Thread
-   (priorita' piu' bassa, stesso core) fermo dentro snprintf col lock -> stallo al titolo (visto con gdb). Ora l'attesa e' un vero sonno. */
-/* 6 nov 2026: MK8DX_LOG=0 (build distribuibile) toglie le righe di log: niente formattazione ne' attesa sul lock (gli argomenti
-   restano valutati come prima: stesso comportamento). Le build per Eden e quella "diagnostica" usano MK8DX_LOG=1. */
+/* 5 Nov 2026: Logging.Log is called from several threads (main, rendering, loading). newlib's snprintf shares a single global
+   state (_impure_ptr): with "%f" _dtoa_r uses the bigint freelist (_Balloc/_Bfree), which got corrupted without a lock
+   (reads at 0x300000 in _Balloc, seen with Eden's GDB stub; crash on a real Switch). Spinlock around every line.
+   5 Nov evening: waiting with svcSleepThread(0) yields the core only to threads of EQUAL priority: MainThread waiting and Prepare Thread
+   (lower priority, same core) stuck inside snprintf holding the lock -> stall at the title (seen with gdb). Now the wait is a real sleep. */
+/* 6 Nov 2026: MK8DX_LOG=0 (distributable build) removes the log lines: no formatting and no wait on the lock (the arguments
+   are still evaluated as before: same behaviour). The builds for Eden and the "diagnostic" one use MK8DX_LOG=1. */
 #ifndef MK8DX_LOG
 #define MK8DX_LOG 1
 #endif
@@ -28,7 +28,7 @@ struct LockedLogging {
     template<typename... Args>
     void Log(Args&&... args) {
         if constexpr (!MK8DX_LOG) { ((void)args, ...); return; }
-        while (busy.test_and_set(std::memory_order_acquire)) svcSleepThread(kWaitNs);   /* sonno vero: puo' girare anche chi ha priorita' piu' bassa */
+        while (busy.test_and_set(std::memory_order_acquire)) svcSleepThread(kWaitNs);   /* real sleep: lower-priority threads can run too */
         LoggingImpl.Log(std::forward<Args>(args)...);
         busy.clear(std::memory_order_release);
     }

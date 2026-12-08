@@ -14,7 +14,7 @@ namespace exl::setting {
     constexpr size_t HeapSize = 0x5000;
 
     /* How large the JIT area will be for hooks. */
-    constexpr size_t JitSize = 0x20000;   /* mk8dx-8p: 655 trampolini (0x10000 = 327, ~299 usati) */
+    constexpr size_t JitSize = 0x20000;   /* mk8dx-8p: 655 trampolines (0x10000 = 327, ~299 used) */
 
     /* How large the area will be inline hook pool. */
     constexpr size_t InlinePoolSize = 0x8000;

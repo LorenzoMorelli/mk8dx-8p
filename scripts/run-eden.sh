@@ -3,17 +3,17 @@
 # Copyright (C) 2026 Lorenzo Morelli
 # Launch Eden (portable) with MK8D and tail its log. Usage: scripts/run-eden.sh
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
-# EDEN_DIR = cartella di un Eden portabile (contiene eden.AppImage e user/)
+# EDEN_DIR = folder of a portable Eden (contains eden.AppImage and user/)
 EDEN="${EDEN_DIR:-}"
-[ -n "$EDEN" ] && [ -x "$EDEN/eden.AppImage" ] || { echo "imposta EDEN_DIR alla cartella di un Eden portabile (con eden.AppImage e user/)" >&2; exit 1; }
-# MK8D_GAME = file del gioco base (.xci/.nsp); di default il primo "Mario Kart 8 Deluxe*.xci" in $EDEN/../games
+[ -n "$EDEN" ] && [ -x "$EDEN/eden.AppImage" ] || { echo "set EDEN_DIR to the folder of a portable Eden (with eden.AppImage and user/)" >&2; exit 1; }
+# MK8D_GAME = base game file (.xci/.nsp); by default the first "Mario Kart 8 Deluxe*.xci" in $EDEN/../games
 GAME="${MK8D_GAME:-$(ls "$EDEN/../games/Mario Kart 8 Deluxe"*.xci 2>/dev/null | head -1)}"
-[ -f "$GAME" ] || { echo "gioco non trovato: imposta MK8D_GAME" >&2; exit 1; }
+[ -f "$GAME" ] || { echo "game not found: set MK8D_GAME" >&2; exit 1; }
 cd "$EDEN" || exit 1
 mkdir -p user/log; : > user/log/eden_log.txt 2>/dev/null
-# RenderDoc pronto di default: cattura di UN fotogramma con F12 (tasto di RenderDoc), file in /tmp/RenderDoc. NON usare il tasto
-# di Eden "Toggle Renderdoc Capture" (renderdoc_hotkey): la cattura avvia/ferma su Eden copia 128 MB per fotogramma (6 nov: PC bloccato).
-# serve per catturare il difetto grafico intermittente (STATE "Problemi aperti"). RENDERDOC=0 per avviare senza.
+# RenderDoc ready by default: capture ONE frame with F12 (RenderDoc's key), file in /tmp/RenderDoc. Do NOT use Eden's
+# "Toggle Renderdoc Capture" key (renderdoc_hotkey): the start/stop capture on Eden copies 128 MB per frame (6 Nov: PC froze).
+# It is used to capture the intermittent graphical glitch (STATE "Open issues"). RENDERDOC=0 to launch without it.
 if [ "${RENDERDOC:-1}" = "1" ] && [ -f /etc/vulkan/implicit_layer.d/renderdoc_capture.json ]; then export ENABLE_VULKAN_RENDERDOC_CAPTURE=1; fi
 ./eden.AppImage -g "$GAME" >/dev/null 2>&1 &
 echo "eden pid $!  log: $EDEN/user/log/eden_log.txt"

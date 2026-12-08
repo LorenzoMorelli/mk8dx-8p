@@ -1,4 +1,4 @@
-mk8dx-8p: liste di moduli e cartelle sorgente ordinate (find le da' nell'ordine del filesystem): stesso binario su ogni macchina e in CI.
+mk8dx-8p: sorted module and source directory lists (find returns them in filesystem order): same binary on every machine and in CI.
 --- a/misc/mk/common.mk
 +++ b/misc/mk/common.mk
 @@ -24,8 +24,8 @@

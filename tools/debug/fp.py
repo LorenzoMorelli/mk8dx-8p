@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 Lorenzo Morelli
-# Comandi gdb: setbase <hex> (base del main), fpchain (catena dei frame x29 con indirizzi main+off).
+# gdb commands: setbase <hex> (main base), fpchain (x29 frame chain with main+off addresses).
 import gdb
-BASE = 0  # base del main: "monitor get info" (riga TurboS.nss), poi "setbase <hex>"
+BASE = 0  # main base: "monitor get info" (TurboS.nss line), then "setbase <hex>"
 class SetBase(gdb.Command):
     """setbase <hex>: set the main module base used by the other commands."""
     def __init__(self): super().__init__("setbase", gdb.COMMAND_USER)
