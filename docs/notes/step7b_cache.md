@@ -1,57 +1,57 @@
-# Step 7b – Cache dei modelli del menu ("ModelSmartCacheList"): limiti a 5 e a 12 con 8 KartUnit
+# Step 7b – Menu model cache ("ModelSmartCacheList"): limits of 5 and 12 with 8 KartUnits
 
-Data: 4 nov 2026. Solo analisi statica (`img/main.ann.asm`, `img/main.bin`). Eden e GDB non sono stati usati e `src/` non è
-stato modificato. Verifica: `step7b_data/cache_verify.py` -> `step7b_data/cache_verify.txt` (**189 OK, 0 FAIL**: parole a 4 byte,
-bersagli dei `bl`, qword di GOT/vtable, stringhe e codifica della parola nuova proposta).
-Etichette: **[V]** = verificato nel disassemblato, **[I]** = ipotesi, **[D]** = dato già misurato in Eden (fornito o nei log).
+Date: 4 Nov 2026. Static analysis only (`img/main.ann.asm`, `img/main.bin`). Eden and GDB were not used and `src/` was not
+modified. Verification: `step7b_data/cache_verify.py` -> `step7b_data/cache_verify.txt` (**189 OK, 0 FAIL**: 4-byte words,
+`bl` targets, GOT/vtable qwords, strings and encoding of the proposed new word).
+Labels: **[V]** = verified in the disassembly, **[H]** = hypothesis, **[D]** = data already measured in Eden (provided or in the logs).
 
 ---
 
-## 0. Sintesi
-- **Le "5 cache" non sono 5 cache di modelli. Sono un anello di 5 resfile condivisi**, uno per lista, che si aggiunge a
-  **12 record** con heap proprio [V].
-  - Ogni lista "ModelSmartCacheList" ha **12 record da 0xc8**. Sono chiavati da 3 parole e hanno un refcount per maniglia.
-    L'avvio (0x3da428, lista "Stable") li crea con un heap proprio preso da sys+0x4ed0.
-  - Solo nel menu, 0x884bd8 aggiunge un **anello di 5 voci da 0x98**: heap "ModelSmartCacheList(Menu) noname:%d" con genitore
-    [sys+0x320]. Liste interessate: **Body** (sys+0x77f8, voci da 0x533333) e **Wing** (sys+0x8458, voci da 0x1b3333).
-  - Nella parte 0 del record (0x89d668 / 0x89dae4) il **resfile del modello sta nella voce dell'anello**. Il record ci
-    costruisce sopra il modello nel proprio heap.
-- **L'anello non protegge le voci in uso [V].**
-  - Il confronto avviene solo sulla chiave0 (= id del body [I forte]).
-  - Il refcount della voce vale in pratica 0/1: sale solo in 0x89b290 e scende solo quando la voce viene sfrattata.
-  - Quando le 5 voci sono piene, la vittima è `(cursore+1) mod 5`, scelta a turno. Il refcount viene decrementato alla cieca e
-    0x89b290 fa **freeAll + memset 0** dell'heap (0x8ad040) prima di caricare il nuovo body.
-  - Ogni modello costruito su quel resfile resta così senza dati validi. In più, **i record già costruiti si riusano per chiave
-    senza ricostruirli** (0x3dd478). Un KartUnit che torna su una combinazione già vista riceve un modello il cui resfile è stato
-    riscritto, e la ricerca di "m_Body" restituisce 0xFFFF (0x68fffc). È **esattamente il guasto osservato** [I forte: il
-    percorso è V, l'innesco va misurato].
-  - Dimensionamento: i caricamenti sono serializzati (uno slot per volta), quindi 5 = 4 body visibili + 1 in caricamento,
-    cioè "4+1". Con 8 unità serve **9 = 8+1**.
-- **Condizione d'innesco [I]:** l'anello lavora solo se gli 8 giocatori mostrano **più di 5 body diversi** (chiave0 diversa).
-  Se tutti hanno lo stesso kart, l'anello non sfratta mai e la causa è un'altra. La prima misura (§4.3) è proprio questa.
-- **Secondo limite, solo a 8P [V struttura, I effetto]: 12 record per lista contro 16 buffer.** Le liste sono 7 (Driver,
-  Emblem, Tire, sys+0x71f0, Body, Wing, Arm) e ognuna ha 12 record. Ogni buffer di caricamento L tiene la sua maniglia fino al
-  ricaricamento successivo. Il conto:
-  - in 4P: 4 slot × 2 buffer = 8 ≤ 12;
+## 0. Summary
+- **The "5 caches" are not 5 model caches. They are a ring of 5 shared resfiles**, one per list, added to
+  **12 records** with their own heap [V].
+  - Each "ModelSmartCacheList" has **12 records of 0xc8**. They are keyed by 3 words and have a refcount per handle.
+    Startup (0x3da428, "Stable" list) creates them with their own heap taken from sys+0x4ed0.
+  - Only in the menu, 0x884bd8 adds a **ring of 5 entries of 0x98**: heap "ModelSmartCacheList(Menu) noname:%d" with parent
+    [sys+0x320]. Lists involved: **Body** (sys+0x77f8, entries of 0x533333) and **Wing** (sys+0x8458, entries of 0x1b3333).
+  - In part 0 of the record (0x89d668 / 0x89dae4) the **model's resfile lives in the ring entry**. The record
+    builds the model on top of it in its own heap.
+- **The ring does not protect entries in use [V].**
+  - The comparison is made only on key0 (= body id [strong H]).
+  - The entry's refcount is in practice 0/1: it only goes up in 0x89b290 and only goes down when the entry is evicted.
+  - When the 5 entries are full, the victim is `(cursor+1) mod 5`, chosen round-robin. The refcount is decremented blindly and
+    0x89b290 does **freeAll + memset 0** of the heap (0x8ad040) before loading the new body.
+  - Every model built on that resfile is thus left without valid data. Moreover, **already built records are reused by key
+    without rebuilding them** (0x3dd478). A KartUnit that returns to an already seen combination receives a model whose resfile has been
+    rewritten, and the "m_Body" lookup returns 0xFFFF (0x68fffc). This is **exactly the observed failure** [strong H: the
+    path is V, the trigger must be measured].
+  - Sizing: the loads are serialised (one slot at a time), so 5 = 4 visible bodies + 1 loading,
+    i.e. "4+1". With 8 units **9 = 8+1** is needed.
+- **Trigger condition [H]:** the ring only works if the 8 players show **more than 5 different bodies** (different key0).
+  If everybody has the same kart, the ring never evicts and the cause is another one. The first measurement (§4.3) is precisely this.
+- **Second limit, only at 8P [V structure, H effect]: 12 records per list against 16 buffers.** There are 7 lists (Driver,
+  Emblem, Tire, sys+0x71f0, Body, Wing, Arm) and each has 12 records. Every loading buffer L keeps its handle until the next
+  reload. The count:
+  - in 4P: 4 slots × 2 buffers = 8 ≤ 12;
   - in 8P: 8 × 2 = **16 > 12**.
 
-  Con più di 12 chiavi distinte bloccate (refcount > 0), la ricerca restituisce **-1** e la maniglia resta senza risorsa
-  (NULL). Non dà resfile corrotti, ma probabilmente porta a "kart senza pilota" o a un modello di ripiego (le monete?) [I].
-- **Memoria:** portare i due anelli a 9 voci costa **+0x1b99998 (27,6 MiB)**. In [sys+0x320] (CourseResource) restano circa
-  2,8 MiB [D], quindi serve allargare CourseResource (0x3d57f0: 0xe404000 → 0x10004000) o prendere un altro genitore, dopo
-  averlo misurato (§3).
+  With more than 12 distinct locked keys (refcount > 0), the lookup returns **-1** and the handle is left without a resource
+  (NULL). It does not give corrupted resfiles, but probably leads to a "kart without driver" or to a fallback model (the coins?) [H].
+- **Memory:** bringing the two rings to 9 entries costs **+0x1b99998 (27.6 MiB)**. In [sys+0x320] (CourseResource) about
+  2.8 MiB remain [D], so CourseResource must be enlarged (0x3d57f0: 0xe404000 → 0x10004000) or another parent must be used, after
+  measuring it (§3).
 
 ---
 
-## 1. Q1 – Struttura delle liste e limiti
+## 1. Q1 – Structure of the lists and limits
 
-### 1.1 Oggetto sys [V]
-- `new(0x9a50)` a 0x3de9f4. Il ctor derivato è 0x3da070 (vt 0x1264980, GOT 0x1307280; vt base 0x12d1d90, ctor base 0x880c8c).
-  Il puntatore viene salvato in mgr+0x808: `0x8ace44()` = `[0x8aba80()+0x808]`.
-- All'avvio 0x881ce8 crea l'heap **BackgroundLoad** da **0x13b00000** in sys+0x4ed0 (0x881d10/0x881d3c), poi chiama vt+0x90 =
-  **0x3da428**, che crea tutte le liste "Stable": 12 record per lista, ciascuno con heap proprio preso da sys+0x4ed0.
+### 1.1 sys object [V]
+- `new(0x9a50)` at 0x3de9f4. The derived ctor is 0x3da070 (vt 0x1264980, GOT 0x1307280; base vt 0x12d1d90, base ctor 0x880c8c).
+  The pointer is saved in mgr+0x808: `0x8ace44()` = `[0x8aba80()+0x808]`.
+- At startup 0x881ce8 creates the **BackgroundLoad** heap of **0x13b00000** in sys+0x4ed0 (0x881d10/0x881d3c), then calls vt+0x90 =
+  **0x3da428**, which creates all the "Stable" lists: 12 records per list, each with its own heap taken from sys+0x4ed0.
 
-| lista | offset sys | record | heap per record | creazione | ricerca |
+| list | sys offset | records | heap per record | creation | lookup |
 |---|---|---|---|---|---|
 | Driver | 0x5060 | 12 × 0xc0 | 0x500000 | 0x3dac38 | 0x88e6f4 |
 | Emblem | 0x59f8 | 12 × 0xb0 | 0x2147a | 0x3daf80 | 0x88f0c0 |
@@ -61,171 +61,171 @@ Etichette: **[V]** = verificato nel disassemblato, **[I]** = ipotesi, **[D]** = 
 | **Wing** | **0x8458** | 12 × 0xc8 | 0x1b3333 | 0x3db958 | 0x890374 |
 | Arm | 0x90b8 | 12 × 0xc0 | 0x119999 | 0x3dbcb0 | 0x890944 |
 
-Totale Stable ≈ 0xa98f5ac (169,6 MiB) dentro BackgroundLoad. Arm termina a 0x90b8+0x998 = **0x9a50 = fine di sys**.
+Total Stable ≈ 0xa98f5ac (169.6 MiB) inside BackgroundLoad. Arm ends at 0x90b8+0x998 = **0x9a50 = end of sys**.
 
-### 1.2 Lista Body/Wing (0xc60 byte) [V]
-| offset | contenuto |
+### 1.2 Body/Wing list (0xc60 bytes) [V]
+| offset | content |
 |---|---|
-| +0x000..+0x960 | **12 record × 0xc8**. Ctor a 0x8815f0..0x881640, passo 0xc8, fine 0x8158 = 0x77f8+0x960 |
-| +0x960..+0xc58 | **5 voci × 0x98** (anello), ctor 0x88629c / 0x886460 |
-| +0xc58 | cursore dei record (giro modulo 12, 0x88f6ec/0x88f808); il ctor lo azzera (0x881654: sys+0x8450) |
-| +0xc5c | cursore dell'anello (modulo 5); 0x884f2c lo azzera (0x884f60) |
-| +0xc60 | inizio della lista successiva (Body+0xc60 = 0x8458 = Wing, Wing+0xc60 = 0x90b8 = Arm) |
+| +0x000..+0x960 | **12 records × 0xc8**. Ctor at 0x8815f0..0x881640, step 0xc8, end 0x8158 = 0x77f8+0x960 |
+| +0x960..+0xc58 | **5 entries × 0x98** (ring), ctor 0x88629c / 0x886460 |
+| +0xc58 | record cursor (modulo-12 round, 0x88f6ec/0x88f808); the ctor zeroes it (0x881654: sys+0x8450) |
+| +0xc5c | ring cursor (modulo 5); 0x884f2c zeroes it (0x884f60) |
+| +0xc60 | start of the next list (Body+0xc60 = 0x8458 = Wing, Wing+0xc60 = 0x90b8 = Arm) |
 
 **Record (0xc8):**
 - +0 vt: Body 0x12d22e8 (GOT 0x1310468), Wing 0x12d2348;
-- +0x8/+0xc/+0x10 chiave. Per il Body [I forte, dalla stessa chiave nel precarico di gara 0x3dc3c8] è (desc+0 = body,
-  desc+0xc = personaggio, byte desc+0x10 = variante);
-- +0x18 heap proprio (Stable);
-- +0x20/+0x28/+0x30 risorse delle parti 0..2;
-- +0x38 refcount (numero di maniglie);
-- +0x3c caricato, +0x3d usato;
-- +0x40 FixedSafeString<64> (nome);
-- **+0x98..+0xb8 = 5 puntatori alle voci dell'anello**, **+0xc0 = &cursore dell'anello**. Li scrive 0x884f2c (ciclo 0x885260,
-  `cmp x8,#0x960`, 12 record); 0x3db600 li azzera all'avvio (0x3db674/0x3db67c).
+- +0x8/+0xc/+0x10 key. For the Body [strong H, from the same key in the race preload 0x3dc3c8] it is (desc+0 = body,
+  desc+0xc = character, byte desc+0x10 = variant);
+- +0x18 own heap (Stable);
+- +0x20/+0x28/+0x30 resources of parts 0..2;
+- +0x38 refcount (number of handles);
+- +0x3c loaded, +0x3d used;
+- +0x40 FixedSafeString<64> (name);
+- **+0x98..+0xb8 = 5 pointers to the ring entries**, **+0xc0 = &ring cursor**. They are written by 0x884f2c (loop 0x885260,
+  `cmp x8,#0x960`, 12 records); 0x3db600 zeroes them at startup (0x3db674/0x3db67c).
 
-**Voce (0x98, classe base del record):** vt 0x12d2330 (GOT 0x1310528, vt[0] = 0x89b3b8), chiave +0x8..+0x10 (ctor -1), +0x18 heap,
-+0x20.. resfile, +0x38 refcount, +0x3c caricato, +0x40 nome.
+**Entry (0x98, base class of the record):** vt 0x12d2330 (GOT 0x1310528, vt[0] = 0x89b3b8), key +0x8..+0x10 (ctor -1), +0x18 heap,
++0x20.. resfile, +0x38 refcount, +0x3c loaded, +0x40 name.
 
-**Si può estendere in loco a 9? No [V].**
-- Subito dopo le 5 voci ci sono i cursori e poi la lista successiva.
-- Nel record, dopo +0xc0 inizia il record seguente.
-- Il codice è srotolato per 5: 0x89d668 legge rec+0x98, +0xa0, +0xa8, +0xb0 e +0xb8 a uno a uno, e il modulo è `cmp #3 / csinc` +
+**Can it be extended in place to 9? No [V].**
+- Right after the 5 entries there are the cursors and then the next list.
+- In the record, after +0xc0 the next record begins.
+- The code is unrolled for 5: 0x89d668 reads rec+0x98, +0xa0, +0xa8, +0xb0 and +0xb8 one by one, and the modulo is `cmp #3 / csinc` +
   `cmp #5` (0x89d97c..0x89d988, Wing 0x89ddf8..0x89de04).
-- Le 4 voci in più vanno quindi **fuori dall'oggetto** (memoria del mod), e la parte 0 dei record va reimplementata con N = 9.
-  Rilocare sys non serve.
+- The 4 extra entries must therefore go **outside the object** (mod memory), and part 0 of the records must be reimplemented with N = 9.
+  Relocating sys is not needed.
 
-### 1.3 Tutti i cicli e i limiti [V]
-| sito | limite | ruolo |
+### 1.3 All the loops and limits [V]
+| site | limit | role |
 |---|---|---|
-| 0x884f2c: 0x8850e4 / **0x885250** | `cmp #5` | crea le 5 voci (ramo con nome / ramo noname) |
-| 0x8852b8: 0x885470 / 0x8855dc | `cmp #5` | uguale per Wing |
-| 0x885284 / 0x885610 | `cmp x8,#0x960` | 12 record: rec+0x98..+0xc0 = voci 0..4 + &cursore |
-| 0x89d6a0..0x89d7d0 (Wing 0x89db1c..) | 5 letture srotolate | cerca la voce con chiave0 uguale e refcount ≥ 1 |
-| 0x89d814..0x89d968 | 5 rami srotolati | prima voce con +0x3c = 0 → 0x89b290 |
-| 0x89d970..0x89da18 (Wing 0x89ddec..) | modulo 5 | vittima = (c+1) mod 5, refcount−−, 0x89b290 |
-| 0x88f5b4 (e 0x890374, 0x890944, 0x88e6f4..) | `cmp #0xc` + 12 controlli srotolati | ricerca, poi record libero, poi giro su refcount ≤ 0 |
-| 0x88f4d4, 0x890290, 0x890858, 0x88f914 | `cmp #0xc` + csel | indice del record nella maniglia (≥ 12 → 0) |
-| 0x3db600 / 0x3db958 / 0x3dbcb0 | `cmp #0xc` | creazione degli heap dei record (avvio) |
-| 0x883790 / 0x8838f4 | 12 srotolati | azzeramento dei record nel ctor |
-| 0x3dbff0 / 0x3dc340 | `cmp #0xc` | precarico e segni di gara |
+| 0x884f2c: 0x8850e4 / **0x885250** | `cmp #5` | creates the 5 entries (branch with name / noname branch) |
+| 0x8852b8: 0x885470 / 0x8855dc | `cmp #5` | same for Wing |
+| 0x885284 / 0x885610 | `cmp x8,#0x960` | 12 records: rec+0x98..+0xc0 = entries 0..4 + &cursor |
+| 0x89d6a0..0x89d7d0 (Wing 0x89db1c..) | 5 unrolled reads | looks for the entry with equal key0 and refcount ≥ 1 |
+| 0x89d814..0x89d968 | 5 unrolled branches | first entry with +0x3c = 0 → 0x89b290 |
+| 0x89d970..0x89da18 (Wing 0x89ddec..) | modulo 5 | victim = (c+1) mod 5, refcount−−, 0x89b290 |
+| 0x88f5b4 (and 0x890374, 0x890944, 0x88e6f4..) | `cmp #0xc` + 12 unrolled checks | lookup, then free record, then round on refcount ≤ 0 |
+| 0x88f4d4, 0x890290, 0x890858, 0x88f914 | `cmp #0xc` + csel | record index in the handle (≥ 12 → 0) |
+| 0x3db600 / 0x3db958 / 0x3dbcb0 | `cmp #0xc` | creation of the record heaps (startup) |
+| 0x883790 / 0x8838f4 | 12 unrolled | zeroing of the records in the ctor |
+| 0x3dbff0 / 0x3dc340 | `cmp #0xc` | preload and race marks |
 
-Nessun ciclo a 4 nelle liste. La distruzione delle voci non esiste come funzione separata: 0x884f2c le **ricrea a ogni init del menu**
-sovrascrivendo voce+0x18. Il rilascio passa per la distruzione del genitore [I].
+No 4-loops in the lists. The destruction of the entries does not exist as a separate function: 0x884f2c **recreates them at every menu init**
+overwriting entry+0x18. The release goes through the destruction of the parent [H].
 
 ---
 
-## 2. Q2 – Assegnazione, riuso e percorso fino al modello senza m_Body
+## 2. Q2 – Assignment, reuse and path to the model without m_Body
 
-### 2.1 Dalla maniglia al record [V]
-- Il buffer di caricamento L (ctor 0x890ddc, uno per slot e per buffer: sys+0x160/+0x168) contiene una maniglia per lista. La
-  maniglia Body sta in L+0x3e0, vt 0x12d2a20: +0x28 = lookup 0x88f44c, +0x30 = rilascio 0x88f898.
-- 0x892338(L, desc) → 0x895a44: **prima rilascia** (vt+0x30, che decrementa il refcount del record e azzera +0xa8), **poi cerca**
+### 2.1 From the handle to the record [V]
+- The loading buffer L (ctor 0x890ddc, one per slot and per buffer: sys+0x160/+0x168) contains one handle per list. The
+  Body handle is at L+0x3e0, vt 0x12d2a20: +0x28 = lookup 0x88f44c, +0x30 = release 0x88f898.
+- 0x892338(L, desc) → 0x895a44: **first releases** (vt+0x30, which decrements the record's refcount and zeroes +0xa8), **then looks up**
   (vt+0x28).
-- 0x88f5b4(lista, chiave) segue quest'ordine:
-  1. record con +0x18 ≠ 0, caricato e chiave uguale;
-  2. altrimenti il primo con +0x3c = 0;
-  3. altrimenti un giro modulo 12 dal cursore +0xc58, che sceglie solo record con **refcount ≤ 0** (0x88f744).
+- 0x88f5b4(list, key) follows this order:
+  1. record with +0x18 ≠ 0, loaded and equal key;
+  2. otherwise the first with +0x3c = 0;
+  3. otherwise a modulo-12 round from the cursor +0xc58, which only chooses records with **refcount ≤ 0** (0x88f744).
 
-  Se non trova nulla restituisce **-1** (0x88f840). La maniglia salva l'indice in +0x98 e prende `rec+0x20+parte*8`
-  (0x88f4f4); con -1 resta NULL.
-- 0x3dd478(record, chiave): **se refcount ≠ 0 o se la chiave è uguale e il record è caricato, non ricostruisce** e fa solo
-  refcount++. Altrimenti esegue 0x8ad040 sull'heap del record e chiama vt+0x10 per le parti 0..2.
+  If it finds nothing it returns **-1** (0x88f840). The handle saves the index in +0x98 and takes `rec+0x20+part*8`
+  (0x88f4f4); with -1 it stays NULL.
+- 0x3dd478(record, key): **if refcount ≠ 0 or if the key is equal and the record is loaded, it does not rebuild** and only does
+  refcount++. Otherwise it runs 0x8ad040 on the record's heap and calls vt+0x10 for parts 0..2.
 
-### 2.2 Parte 0 di Body/Wing: anello condiviso (0x89d668 / 0x89dae4, solo se rec+0x98 ≠ 0, cioè nel menu) [V]
-1. **Ricerca:** prende la voce con `ref ≥ 1 && voce.chiave0 == rec.chiave0` (priorità e4 > e3 > … > e0). La usa senza
-   incrementare nulla: `vt+0x18(rec, x2+0x88, voce+0x20)`, cioè costruisce il modello del record dal **resfile della voce**.
-2. **Voce libera** (+0x3c = 0): `0x89b290(voce, chiave, path, 1)`: carica e fa ref++.
-3. **Sfratto:** `c = cursore; c = (c > 3) ? 0 : c+1` (fino a 5 tentativi per una voce non nulla). Se `ref ≥ 1` allora `ref−−`
-   (0x89da20), poi `0x89b290`, poi `cursore = c`. In 0x89b290:
-   - se ref (dopo il decremento) è ≠ 0, non ricarica e restituisce il resfile **dell'altro body**;
-   - se è 0, fa **0x8ad040 (freeAll + memset 0 di tutto l'heap della voce)** e poi carica il nuovo body.
-4. Se tutto fallisce: vt[0] carica nell'heap del record (ripiego).
+### 2.2 Part 0 of Body/Wing: shared ring (0x89d668 / 0x89dae4, only if rec+0x98 ≠ 0, i.e. in the menu) [V]
+1. **Lookup:** takes the entry with `ref ≥ 1 && entry.key0 == rec.key0` (priority e4 > e3 > … > e0). It uses it without
+   incrementing anything: `vt+0x18(rec, x2+0x88, entry+0x20)`, i.e. builds the record's model from the **entry's resfile**.
+2. **Free entry** (+0x3c = 0): `0x89b290(entry, key, path, 1)`: loads and does ref++.
+3. **Eviction:** `c = cursor; c = (c > 3) ? 0 : c+1` (up to 5 attempts for a non-null entry). If `ref ≥ 1` then `ref−−`
+   (0x89da20), then `0x89b290`, then `cursor = c`. In 0x89b290:
+   - if ref (after the decrement) is ≠ 0, it does not reload and returns the resfile **of the other body**;
+   - if it is 0, it does **0x8ad040 (freeAll + memset 0 of the whole entry heap)** and then loads the new body.
+4. If everything fails: vt[0] loads into the record's heap (fallback).
 
-Il refcount della voce sale solo in 0x89b290 e scende solo allo sfratto. Il riuso del passo 1 non lo tocca e nessun rilascio di
-record lo decrementa (vt del record: +0x8 = 0x88645c = `ret`). Vale quindi 0 o 1 e **non conta gli utenti** [V sui percorsi
-trovati]. Lo sfratto non guarda chi usa la voce.
+The entry's refcount only goes up in 0x89b290 and only goes down on eviction. The reuse of step 1 does not touch it and no record release
+decrements it (record vt: +0x8 = 0x88645c = `ret`). It is therefore 0 or 1 and **does not count the users** [V on the paths
+found]. The eviction does not look at who uses the entry.
 
-### 2.3 Percorso del guasto [percorso V, innesco I]
-Situazione: P1..P8 hanno almeno 6 body diversi (chiave0), e uno solo viene caricato alla volta.
-1. Il giocatore a mostra la combinazione Ka = (body Ba, personaggio, variante). Il record Ra ha la parte 0 costruita sul resfile
-   della voce ej (Ba).
-2. Altri giocatori cambiano e caricano body nuovi. Dopo 5 sfratti a giro tocca a ej: `ref 1→0`, poi 0x8ad040 (memset), poi Bnew.
-   Il resfile sotto il modello di Ra (in uso o solo in cache con refcount 0 ma "caricato") ora è un altro body o è azzerato.
-3. Il giocatore a torna su Ka, o un altro giocatore sceglie Ka. 0x88f5b4 trova Ra per chiave e 0x3dd478 **non ricostruisce**.
-   La maniglia riceve la parte di Ra: la callback 0x16f08c → 0x16eddc → 0x16e0cc → 0x1724c0 → **0x122cd4 cerca "m_Body"** in
-   un modello il cui dizionario dei materiali punta a dati riscritti → **0x68ff80 = 0xFFFF → 0x68fffc salta a 0**. Il
-   thread 0x618610 muore e sys+0x5050 resta a 5 [D]. Può capitare a **qualsiasi** unità, anche la 1 o la 2 [D].
-   - Con le guardie successive: letture "float come puntatore" e crash più avanti (0x16e13c → 0xd6318 → 0x690ea8 → 0x6dd30c) [D],
-     coerenti con un resfile che appartiene a un altro body.
-4. **Perché 4P regge e 8P no:**
-   - in 4P i body visibili sono al più 4 e i caricamenti sono serializzati: 4 + 1 = 5 voci, quindi in selezione personaggi
-     l'anello non sfratta un body in uso (la quinta voce serve a chi cambia);
-   - in 8P servono 8 + 1. Con 5 voci, ogni giro di 8 caricamenti sfratta body ancora visibili o in cache.
+### 2.3 Failure path [path V, trigger H]
+Situation: P1..P8 have at least 6 different bodies (key0), and only one is loaded at a time.
+1. Player a shows the combination Ka = (body Ba, character, variant). Record Ra has part 0 built on the resfile
+   of entry ej (Ba).
+2. Other players change and load new bodies. After 5 round-robin evictions it is ej's turn: `ref 1→0`, then 0x8ad040 (memset), then Bnew.
+   The resfile under Ra's model (in use or only in cache with refcount 0 but "loaded") is now another body or is zeroed.
+3. Player a goes back to Ka, or another player chooses Ka. 0x88f5b4 finds Ra by key and 0x3dd478 **does not rebuild**.
+   The handle receives Ra's part: the callback 0x16f08c → 0x16eddc → 0x16e0cc → 0x1724c0 → **0x122cd4 looks up "m_Body"** in
+   a model whose material dictionary points to rewritten data → **0x68ff80 = 0xFFFF → 0x68fffc jumps to 0**. The
+   thread 0x618610 dies and sys+0x5050 stays at 5 [D]. It can happen to **any** unit, even 1 or 2 [D].
+   - With the subsequent guards: "float as pointer" reads and crash later on (0x16e13c → 0xd6318 → 0x690ea8 → 0x6dd30c) [D],
+     consistent with a resfile that belongs to another body.
+4. **Why 4P holds and 8P does not:**
+   - in 4P the visible bodies are at most 4 and the loads are serialised: 4 + 1 = 5 entries, so in character selection the ring
+     does not evict a body in use (the fifth entry serves whoever changes);
+   - in 8P 8 + 1 are needed. With 5 entries, every round of 8 loads evicts bodies still visible or in cache.
 
-   Se i body sono tutti uguali, l'anello usa una voce sola e **non sfratta mai**: va misurato (§4.3).
+   If the bodies are all equal, the ring uses a single entry and **never evicts**: to be measured (§4.3).
 
-### 2.4 Altra struttura con lo stesso effetto "8 > 4": 12 record per lista [V struttura, I effetto]
-- I buffer con maniglie bloccate nel menu sono slot × 2:
-  - in 4P sono 8;
-  - in 8P sono 16, tutti con doppio buffer a cur = 1 e entrambi d38 ≠ 0 [D, log 7b13].
-- Nel menu 0x884bd8 chiama 0x892018 sui 12 default sys+0xf8.. (0x884c10..0x884c6c) [V]: probabilmente li rilascia [I], quindi non bloccano record.
-- Quando L[1-cur] dello slot k ricarica, prima rilascia la propria maniglia e poi cerca. Le altre 15 restano bloccate: se le chiavi
-  distinte bloccate sono ≥ 12, 0x88f5b4 restituisce -1 e la parte risulta NULL.
-- Vale per **tutte e 7 le liste**: con 8 personaggi diversi Driver si esaurisce prima di Body.
-- Effetto atteso: niente corruzione, ma kart senza pilota o senza body, poi un probabile ripiego (monete viste in P6-P8) [I]. Se
-  il kart prende un modello di ripiego senza materiale m_Body, si arriva **allo stesso crash di 0x122cd4**. Anche questo va
-  distinto con i log (§4.3).
-- Rimedio nel flusso originale: record da 12 a **16** per ogni lista. Sono array incorporati seguiti dalla lista successiva e
-  l'indice è limitato a 12 in circa 15 siti. Il lavoro è molto più grande e conviene affrontarlo solo se la misura lo richiede.
-
----
-
-## 3. Q3 – Memoria
-- **Genitore delle voci del menu = [sys+0x320]** (0x884d00) [V]. Nessuno scrive in sys+0x320 con uno `str` diretto (ricerca su
-  tutto il main), quindi il valore viene da un percorso indiretto [I]. Che sia l'heap **"CourseResource"** lo dice la misura già
-  fatta [D].
-  - CourseResource nasce in **0x3d5794** (`obj+0x10`, 0x3d5814/0x3d5818, dimensione **0xe404000** da 0x3d57f0/0x3d57f8), dopo
-    "DriverBodySE" 0x279e000 (0x3d57e4) e con lo stesso genitore x1. 0x3d5794 è un metodo virtuale (vt 0x1264050, d50758) senza
-    `bl` diretti.
-- **Costo dell'anello:**
-  - originale: 5×0x533333 + 5×0x1b3333 = **0x227fffe (34,5 MiB)**;
-  - a 9 voci: 0x3e19996 (62,1 MiB);
-  - **differenza: +0x1b99998 (27,6 MiB)** più le intestazioni degli heap (pochi KiB).
-- **Dove prenderla** (da misurare prima con `MaxAlloc`, cioè vt+0x80(h, 8) come in `m3d8::MaxAlloc`):
-  1. **Allargare CourseResource**: 0x3d57f0 `52a1c800` → **`52a20000`** (movz w0,#0x1000,lsl#16; il movk 0x3d57f8 `72880000` resta)
-     = **0x10004000** (+0x1c00000 = 28 MiB). Serve un margine di 28 MiB nel genitore di 0x3d5794, oggi ignoto. Effetto anche in
-     gara: CourseResource più grande è innocuo se il genitore lo regge [I].
-  2. Creare le 4 voci extra con genitore **sys+0x4ed0 (BackgroundLoad, 0x13b00000)**. Contiene circa 169,6 MiB di record Stable
-     più l'oggetto sys+0x4ca8 (0x703333); il libero è da misurare. Gli heap restano vivi per tutta la partita, come i record
-     Stable: niente problemi di durata, ma 27,6 MiB restano occupati anche in gara.
-  3. Heap di scena del menu (già portato a 0x10000000): durata giusta, libero da misurare.
-- **Altri utenti di CourseResource nel menu:** nel menu lo usano le 10 voci più quello che c'era prima (circa 190 MiB già occupati
-  quando restano 2,8 MiB) [D/I]. Non ho trovato l'elenco statico degli altri utenti; serve un log del libero prima e dopo 0x884bd8.
-  In gara lo usano il percorso e forse le stesse voci: i puntatori rec+0x98 non vengono azzerati fuori dal menu [V: nessun altro
-  scrittore], quindi in gara 0x89d668 continua a usare l'anello del menu. Le voci extra devono avere la **stessa durata** delle 5
-  originali (stesso genitore, create nello stesso punto).
+### 2.4 Another structure with the same "8 > 4" effect: 12 records per list [V structure, H effect]
+- The buffers with locked handles in the menu are slots × 2:
+  - in 4P they are 8;
+  - in 8P they are 16, all with double buffer at cur = 1 and both d38 ≠ 0 [D, log 7b13].
+- In the menu 0x884bd8 calls 0x892018 on the 12 defaults sys+0xf8.. (0x884c10..0x884c6c) [V]: probably releases them [H], so they do not lock records.
+- When L[1-cur] of slot k reloads, it first releases its own handle and then looks up. The other 15 stay locked: if the distinct
+  locked keys are ≥ 12, 0x88f5b4 returns -1 and the part is NULL.
+- It applies to **all 7 lists**: with 8 different characters Driver runs out before Body.
+- Expected effect: no corruption, but kart without driver or without body, then a probable fallback (coins seen in P6-P8) [H]. If
+  the kart gets a fallback model without the m_Body material, we reach **the same crash of 0x122cd4**. This too must be
+  distinguished with the logs (§4.3).
+- Remedy in the original flow: records from 12 to **16** for each list. They are embedded arrays followed by the next list and
+  the index is limited to 12 in about 15 sites. The work is much bigger and is worth tackling only if the measurement requires it.
 
 ---
 
-## 4. Q4 – Piano minimo "flusso originale" (anello da 4+1 a 8+1)
+## 3. Q3 – Memory
+- **Parent of the menu entries = [sys+0x320]** (0x884d00) [V]. Nobody writes to sys+0x320 with a direct `str` (search over
+  all of main), so the value comes from an indirect path [H]. That it is the **"CourseResource"** heap is told by the measurement already
+  made [D].
+  - CourseResource is born in **0x3d5794** (`obj+0x10`, 0x3d5814/0x3d5818, size **0xe404000** from 0x3d57f0/0x3d57f8), after
+    "DriverBodySE" 0x279e000 (0x3d57e4) and with the same parent x1. 0x3d5794 is a virtual method (vt 0x1264050, d50758) without
+    direct `bl`.
+- **Cost of the ring:**
+  - original: 5×0x533333 + 5×0x1b3333 = **0x227fffe (34.5 MiB)**;
+  - at 9 entries: 0x3e19996 (62.1 MiB);
+  - **difference: +0x1b99998 (27.6 MiB)** plus the heap headers (a few KiB).
+- **Where to take it** (to be measured first with `MaxAlloc`, i.e. vt+0x80(h, 8) as in `m3d8::MaxAlloc`):
+  1. **Enlarge CourseResource**: 0x3d57f0 `52a1c800` → **`52a20000`** (movz w0,#0x1000,lsl#16; the movk 0x3d57f8 `72880000` stays)
+     = **0x10004000** (+0x1c00000 = 28 MiB). A 28 MiB margin is needed in the parent of 0x3d5794, unknown today. Effect also in
+     race: a bigger CourseResource is harmless if the parent can hold it [H].
+  2. Create the 4 extra entries with parent **sys+0x4ed0 (BackgroundLoad, 0x13b00000)**. It contains about 169.6 MiB of Stable records
+     plus the object sys+0x4ca8 (0x703333); the free space is to be measured. The heaps stay alive for the whole game, like the Stable
+     records: no lifetime problems, but 27.6 MiB stay occupied also in race.
+  3. Menu scene heap (already brought to 0x10000000): right lifetime, free space to be measured.
+- **Other CourseResource users in the menu:** in the menu the 10 entries use it plus what was there before (about 190 MiB already occupied
+  when 2.8 MiB remain) [D/H]. I did not find the static list of the other users; a log of the free space before and after 0x884bd8 is needed.
+  In race it is used by the course and maybe by the same entries: the rec+0x98 pointers are not zeroed outside the menu [V: no other
+  writer], so in race 0x89d668 keeps using the menu ring. The extra entries must have the **same lifetime** as the 5
+  originals (same parent, created at the same point).
 
-### 4.1 Patch/hook (parole verificate in `cache_verify.txt`)
-1. **`CacheRingCreate`**, trampolino su **0x884f2c** (`d10383ff`) e **0x8852b8** (`d10383ff`):
-   - chiama `Orig(lista, size, parent, 0, 0)`;
-   - se l'opzione 8P è attiva e `lista ∈ {sys+0x77f8, sys+0x8458}`, prepara `ext[l][0..3]`, cioè 4 voci da 0x98 nella memoria del
-     mod, come fa 0x88629c:
-     - vt = `[GOT 0x1310528]+0x10`, chiave = -1, +0x18..+0x3d = 0;
-     - heap = `0x605128(size, &nome, parent, 8, 1, 0)` con nome "ModelSmartCacheList(Menu) noname:5..8", poi `0x8ad040(heap)`;
-     - il genitore è lo stesso `parent` (§3, opzione 1) oppure il genitore alternativo scelto dopo la misura.
-   - Se 0x605128 restituisce NULL, la voce resta con heap = 0 e la funzione di sostituzione la salta (log).
-2. **`CacheRingPart0`**, trampolino su **0x89d668** (`d101c3ff`) e **0x89dae4** (`d101c3ff`), solo per la parte 0 nel menu.
-   Si usano solo funzioni del gioco (0x89b290, vt+0x18, vt[0]); l'algoritmo è lo stesso, con N = 9:
+---
+
+## 4. Q4 – Minimal "original flow" plan (ring from 4+1 to 8+1)
+
+### 4.1 Patches/hooks (words verified in `cache_verify.txt`)
+1. **`CacheRingCreate`**, trampoline on **0x884f2c** (`d10383ff`) and **0x8852b8** (`d10383ff`):
+   - calls `Orig(list, size, parent, 0, 0)`;
+   - if the 8P option is active and `list ∈ {sys+0x77f8, sys+0x8458}`, it prepares `ext[l][0..3]`, i.e. 4 entries of 0x98 in the
+     mod memory, as 0x88629c does:
+     - vt = `[GOT 0x1310528]+0x10`, key = -1, +0x18..+0x3d = 0;
+     - heap = `0x605128(size, &name, parent, 8, 1, 0)` with name "ModelSmartCacheList(Menu) noname:5..8", then `0x8ad040(heap)`;
+     - the parent is the same `parent` (§3, option 1) or the alternative parent chosen after the measurement.
+   - If 0x605128 returns NULL, the entry stays with heap = 0 and the replacement function skips it (log).
+2. **`CacheRingPart0`**, trampoline on **0x89d668** (`d101c3ff`) and **0x89dae4** (`d101c3ff`), only for part 0 in the menu.
+   Only game functions are used (0x89b290, vt+0x18, vt[0]); the algorithm is the same, with N = 9:
    ```cpp
-   // E[0..4] = rec+0x98..+0xb8 (originali), E[5..8] = ext[l][0..3]; cur = *(int*)rec[+0xc0]
+   // E[0..4] = rec+0x98..+0xb8 (originals), E[5..8] = ext[l][0..3]; cur = *(int*)rec[+0xc0]
    if (part != 0 || !*(void**)(rec+0x98) || !mod8) return Orig(rec, part, x2);
    void* path = x2 + 0x88; Entry* hit = nullptr;
-   for (int i = 0; i < 9; i++) if (E[i] && E[i]->ref >= 1 && E[i]->key0 == rec->key0) hit = E[i];   // ultima vince
+   for (int i = 0; i < 9; i++) if (E[i] && E[i]->ref >= 1 && E[i]->key0 == rec->key0) hit = E[i];   // last one wins
    if (hit) return rec->vt18(rec, path, hit->res);
    for (int i = 0; i < 9; i++) if (E[i] && E[i]->heap && !E[i]->loaded && Fn89b290(E[i], &rec->key, path, 1)) return rec->vt18(rec, path, E[i]->res);
    int c = *cur; Entry* v = nullptr;
@@ -233,70 +233,70 @@ Situazione: P1..P8 hanno almeno 6 body diversi (chiave0), e uno solo viene caric
    if (v) { if (v->ref >= 1) v->ref--; void* r = Fn89b290(v, &rec->key, path, 1); *cur = c; if (r && v->res) return rec->vt18(rec, path, v->res); }
    return rec->vt0(rec, path, 1);
    ```
-   Nota: il confronto e il cursore restano quelli del gioco (chiave0, giro). Si estende solo il limite 5 → 9, come chiesto. Il
-   cursore resta in lista+0xc5c (rec+0xc0).
-3. **Memoria**: 0x3d57f0 `52a1c800` → `52a20000` (CourseResource 0x10004000), **solo se** il log mostra che il genitore di
-   0x3d5794 ha almeno 28 MiB liberi. Altrimenti si usa il genitore alternativo nel punto 1.
-4. Per ora niente su 12 → 16 record: si fa solo se il log del §4.3 mostra ricerche fallite.
+   Note: the comparison and the cursor stay those of the game (key0, round). Only the limit 5 → 9 is extended, as requested. The
+   cursor stays in list+0xc5c (rec+0xc0).
+3. **Memory**: 0x3d57f0 `52a1c800` → `52a20000` (CourseResource 0x10004000), **only if** the log shows that the parent of
+   0x3d5794 has at least 28 MiB free. Otherwise the alternative parent in point 1 is used.
+4. For now nothing on 12 → 16 records: it is done only if the log of §4.3 shows failed lookups.
 
-### 4.2 Rischi
-- **Durata e gara:**
-  - se 0x884f2c viene richiamato (nuovo ingresso nel menu), le voci extra vanno ricreate come le originali. Con lo stesso
-    genitore distrutto in blocco, i puntatori vecchi restano pendenti fino alla ricreazione;
-  - in gara, rec+0x98 ≠ 0 resta [V], quindi la sostituzione lavora anche lì su 9 voci. È innocuo se gli heap sono vivi, ma con
-    il genitore CourseResource va controllato all'ingresso in gara. Prudenza: applicare la sostituzione solo con
-    KartDirector+0xe9 = 1 e usare Orig altrimenti. **Attenzione:** Orig con cursore > 4 resta valido, perché il gioco fa
+### 4.2 Risks
+- **Lifetime and race:**
+  - if 0x884f2c is called again (new entry into the menu), the extra entries must be recreated like the originals. With the same
+    parent destroyed as a whole, the old pointers stay dangling until recreation;
+  - in race, rec+0x98 ≠ 0 stays [V], so the replacement also works there on 9 entries. It is harmless if the heaps are alive, but with
+    the CourseResource parent it must be checked on entering the race. Caution: apply the replacement only with
+    KartDirector+0xe9 = 1 and use Orig otherwise. **Warning:** Orig with cursor > 4 stays valid, because the game does
     `c > 3 ? 0 : c+1`.
-- **Thread:** 0x89d668 gira nel thread di caricamento (0x618610). Il mod non deve fare log pesanti né allocare lì.
-- **Wing:** stessa logica, ma i suoi heap sono da 0x1b3333; usare la `size` passata.
-- **Se la causa è il §2.4** (record), l'anello a 9 non basta: serve anche 12 → 16 record, oppure meno chiavi distinte bloccate.
-- **Memoria in gara** con il genitore CourseResource allargato: da verificare sulla prima gara a 8.
+- **Thread:** 0x89d668 runs in the loading thread (0x618610). The mod must not do heavy logging or allocate there.
+- **Wing:** same logic, but its heaps are 0x1b3333; use the `size` passed.
+- **If the cause is §2.4** (records), the ring of 9 is not enough: 12 → 16 records are also needed, or fewer distinct locked keys.
+- **Memory in race** with the enlarged CourseResource parent: to be verified on the first 8-player race.
 
-### 4.3 Cosa misurare (solo log, niente GDB)
-1. **Innesco dell'anello.** Log del trampolino 0x89d668/0x89dae4 (parte 0), stampato dopo Orig:
-   - indice del record `(rec - lista)/0xc8` e chiave a 3 parole;
-   - ramo preso: riuso / voce libera / **sfratto** / ripiego;
-   - le 5 voci (chiave0, ref, caricata) e il cursore.
+### 4.3 What to measure (logs only, no GDB)
+1. **Ring trigger.** Log of the trampoline 0x89d668/0x89dae4 (part 0), printed after Orig:
+   - record index `(rec - list)/0xc8` and 3-word key;
+   - branch taken: reuse / free entry / **eviction** / fallback;
+   - the 5 entries (key0, ref, loaded) and the cursor.
 
-   Contatore di "epoca" per voce nel mod: +1 quando la chiave0 cambia.
-2. **Uso di resfile scaduti.** Trampolino solo di log su 0x3dd478 (`f81c0ff7`). Quando restituisce senza ricostruire
-   (refcount ≠ 0, oppure chiave uguale e caricato), confronta l'epoca della voce usata da quel record (salvata al punto 1) con
-   quella attuale. **"STALE" prima del crash = causa confermata.**
-3. **Esaurimento dei record.** Trampolino su 0x88f5b4, 0x890374, 0x890944 e 0x88e6f4 (`d10183ff`/`d10103ff`): log quando
-   restituiscono -1, con la lista e i 12 refcount.
-4. **Chiavi:** body (desc+0) e personaggio (desc+0xc) di ogni slot in 0x88259c (già agganciato). Se i body distinti sono ≤ 5,
-   l'anello è escluso.
-5. **Memoria:** `MaxAlloc([sys+0x320])` prima e dopo 0x884bd8. `MaxAlloc(x1)` all'ingresso di 0x3d5794. `MaxAlloc([sys+0x4ed0])`
-   nel menu.
-6. **Dopo la correzione:** stesso stress con 8 cursori. Ci si aspetta:
-   - 0 eventi STALE, 0 ritorni -1, 0 MatFind 0xFFFF;
-   - sys+0x5050 mai fermo a 5 per più di 120 frame;
-   - cursore dell'anello che gira su 0..8.
+   "Epoch" counter per entry in the mod: +1 when key0 changes.
+2. **Use of expired resfiles.** Log-only trampoline on 0x3dd478 (`f81c0ff7`). When it returns without rebuilding
+   (refcount ≠ 0, or equal key and loaded), compare the epoch of the entry used by that record (saved at point 1) with
+   the current one. **"STALE" before the crash = cause confirmed.**
+3. **Record exhaustion.** Trampoline on 0x88f5b4, 0x890374, 0x890944 and 0x88e6f4 (`d10183ff`/`d10103ff`): log when
+   they return -1, with the list and the 12 refcounts.
+4. **Keys:** body (desc+0) and character (desc+0xc) of each slot in 0x88259c (already hooked). If the distinct bodies are ≤ 5,
+   the ring is ruled out.
+5. **Memory:** `MaxAlloc([sys+0x320])` before and after 0x884bd8. `MaxAlloc(x1)` on entering 0x3d5794. `MaxAlloc([sys+0x4ed0])`
+   in the menu.
+6. **After the fix:** same stress with 8 cursors. Expected:
+   - 0 STALE events, 0 returns of -1, 0 MatFind 0xFFFF;
+   - sys+0x5050 never stuck at 5 for more than 120 frames;
+   - ring cursor cycling over 0..8.
 
 ---
 
-## 5. Riassunto
-1. Le "5 cache" sono un **anello di 5 resfile condivisi** (heap "Menu noname:%d" in [sys+0x320]) solo per **Body** (sys+0x77f8, voci
-   0x533333) e **Wing** (sys+0x8458, 0x1b3333). Lo crea 0x884f2c/0x8852b8 (`cmp #5` a 0x885250/0x8855dc), a 0x960+i*0x98
-   nella lista. I puntatori stanno nei **12 record** (rec+0x98..+0xb8, +0xc0 = &cursore a lista+0xc5c) [V].
-2. Ogni lista ha anche **12 record da 0xc8** con heap proprio (Stable, avvio 0x3da428 da BackgroundLoad 0x13b00000), una chiave a
-   3 parole e un refcount per maniglia. La ricerca 0x88f5b4 (12, giro sui record con refcount ≤ 0) restituisce -1 se tutti sono
-   bloccati [V].
-3. La parte 0 del record (0x89d668/0x89dae4) costruisce il modello sul **resfile della voce dell'anello**: chiave0 = body
-   [I forte]. Lo sfratto è a giro (modulo 5, 0x89d97c..), con refcount decrementato alla cieca e **freeAll + memset** dell'heap
-   (0x89b290 → 0x8ad040), senza controllo di chi usa la voce [V].
-4. I record già costruiti si riusano senza ricostruirli (0x3dd478). Se la loro voce è stata sfrattata, il modello punta a un
-   resfile riscritto e **0x122cd4 non trova m_Body** (0x68fffc, indice 0xFFFF): è esattamente il guasto osservato, su
-   qualsiasi unità.
-5. Dimensionamento: i caricamenti sono serializzati, quindi 5 = 4 visibili + 1 in caricamento. **A 8 servono 9.**
-6. Innesco da misurare: l'anello sfratta solo con **più di 5 body distinti** fra gli 8 giocatori.
-7. Secondo limite solo a 8P: 16 buffer con maniglie (8 slot × 2) contro **12 record** in **tutte** le 7 liste. Dà NULL, non
-   corruzione, ma con un ripiego può portare allo stesso crash. Da distinguere con i log; si estende solo se serve (lavoro
-   grande).
-8. Non si può estendere in loco: la lista Wing segue subito la Body (+0xc60) e il codice è srotolato per 5. Servono 4 voci extra
-   nel mod e la parte 0 reimplementata con N = 9 (trampolini su 0x884f2c, 0x8852b8, 0x89d668 e 0x89dae4, tutti `d10383ff`/`d101c3ff`).
-9. Memoria: **+27,6 MiB** (0x1b99998). CourseResource ha circa 2,8 MiB liberi, quindi va allargato (0x3d57f0 `52a1c800` →
-   `52a20000`, 0x10004000) se il genitore regge; in alternativa si usa BackgroundLoad o l'heap di scena, dopo una misura
-   `MaxAlloc`.
-10. Prossima sessione: build di solo log (§4.3, punti 1-5). Se compaiono eventi STALE si applica §4.1; se compaiono -1 si
-    pianifica 12 → 16 record.
+## 5. Summary
+1. The "5 caches" are a **ring of 5 shared resfiles** (heap "Menu noname:%d" in [sys+0x320]) only for **Body** (sys+0x77f8, entries
+   0x533333) and **Wing** (sys+0x8458, 0x1b3333). It is created by 0x884f2c/0x8852b8 (`cmp #5` at 0x885250/0x8855dc), at 0x960+i*0x98
+   in the list. The pointers are in the **12 records** (rec+0x98..+0xb8, +0xc0 = &cursor at list+0xc5c) [V].
+2. Each list also has **12 records of 0xc8** with own heap (Stable, startup 0x3da428 from BackgroundLoad 0x13b00000), a 3-word key and a
+   refcount per handle. The lookup 0x88f5b4 (12, round over records with refcount ≤ 0) returns -1 if all are
+   locked [V].
+3. Part 0 of the record (0x89d668/0x89dae4) builds the model on the **resfile of the ring entry**: key0 = body
+   [strong H]. The eviction is round-robin (modulo 5, 0x89d97c..), with refcount decremented blindly and **freeAll + memset** of the heap
+   (0x89b290 → 0x8ad040), without checking who uses the entry [V].
+4. Already built records are reused without rebuilding them (0x3dd478). If their entry has been evicted, the model points to a
+   rewritten resfile and **0x122cd4 does not find m_Body** (0x68fffc, index 0xFFFF): this is exactly the observed failure, on
+   any unit.
+5. Sizing: the loads are serialised, so 5 = 4 visible + 1 loading. **At 8 you need 9.**
+6. Trigger to be measured: the ring only evicts with **more than 5 distinct bodies** among the 8 players.
+7. Second limit only at 8P: 16 buffers with handles (8 slots × 2) against **12 records** in **all** 7 lists. It gives NULL, not
+   corruption, but with a fallback it can lead to the same crash. To be distinguished with the logs; it is extended only if needed (big
+   work).
+8. It cannot be extended in place: the Wing list immediately follows the Body (+0xc60) and the code is unrolled for 5. 4 extra entries
+   in the mod and part 0 reimplemented with N = 9 are needed (trampolines on 0x884f2c, 0x8852b8, 0x89d668 and 0x89dae4, all `d10383ff`/`d101c3ff`).
+9. Memory: **+27.6 MiB** (0x1b99998). CourseResource has about 2.8 MiB free, so it must be enlarged (0x3d57f0 `52a1c800` →
+   `52a20000`, 0x10004000) if the parent can hold it; alternatively BackgroundLoad or the scene heap is used, after a `MaxAlloc`
+   measurement.
+10. Next session: log-only build (§4.3, points 1-5). If STALE events appear, §4.1 is applied; if -1 appear,
+    12 → 16 records are planned.

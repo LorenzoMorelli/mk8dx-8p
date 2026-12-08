@@ -1,37 +1,37 @@
-# Step 5 – criterio non raggiunto: 8 cursori simultanei (layout 6pl/8pl con 6/8 slot attivi)
+# Step 5 – criterion not reached: 8 simultaneous cursors (6pl/8pl layout with 6/8 active slots)
 
-Data: 2 nov 2026. Raggiunto in alternativa: selezione **a due turni** con 4 cursori (step5_charsel.md), che porta 8
-locali con personaggio e kart scelti in modo indipendente fino all'init della gara.
+Date: 2 Nov 2026. Reached as an alternative: **two-round** selection with 4 cursors (step5_charsel.md), which brings 8
+locals with independently chosen character and kart up to the race init.
 
-## Riferimento: interfaccia ufficiale Switch 2 (screenshot dell'utente, step5_data/ref_switch2_*.jpg, non in git)
-- Selezione personaggi: **8 pannelli simultanei**, 4 per lato in colonna (sinistra: giallo, rosso, arancio, magenta;
-  destra: ciano, verde, blu, arancio), ciascuno con **anteprima 3D del kart** e targhetta colorata con il nome; **8 cursori**
-  sulla stessa griglia di personaggi (cornici colorate). Coincide con `mn_CharaKartSlct_8pl` (N_Player_00..07 a ±340 x,
-  y 344/186/28/-130, L_KartSlot scala 0.3): il layout gia' caricato con `MK8DX_LYT8=8` e' quello ufficiale.
-- Selezione kart: **8 slot**, due colonne di selettori a tre parti (carrozzeria/gomme/aliante) con cornice del colore del
-  giocatore, anteprima 3D e nome del kart ai lati, `-/+` e lente per ogni slot.
-Questo e' l'obiettivo dello step: la selezione a due turni e' un passo intermedio.
+## Reference: official Switch 2 interface (user's screenshots, step5_data/ref_switch2_*.jpg, not in git)
+- Character selection: **8 simultaneous panels**, 4 per side in a column (left: yellow, red, orange, magenta;
+  right: cyan, green, blue, orange), each with a **3D kart preview** and a coloured name tag; **8 cursors**
+  on the same character grid (coloured frames). It matches `mn_CharaKartSlct_8pl` (N_Player_00..07 at ±340 x,
+  y 344/186/28/-130, L_KartSlot scale 0.3): the layout already loaded with `MK8DX_LYT8=8` is the official one.
+- Kart selection: **8 slots**, two columns of three-part selectors (body/tyres/glider) with a frame in the player's colour,
+  3D preview and kart name at the sides, `-/+` and magnifier for each slot.
+This is the goal of the step: the two-round selection is an intermediate step.
 
-## Cosa manca per 8 cursori simultanei (catalogo verificato sul disassemblato, step5_plan_A1 §3.4, A2 §2.2-2.5, §3.3)
-| componente | limite a 4 | siti | stima |
+## What is missing for 8 simultaneous cursors (catalogue verified on the disassembly, step5_plan_A1 §3.4, A2 §2.2-2.5, §3.3)
+| component | limit at 4 | sites | estimate |
 |---|---|---|---|
-| selettore cursori del framework UI | oggetto 0xb8 B (0x8bafcc) con 4 stati da 0x20; input per frame p=0..3 srotolato (0x8b0084-0x8b00d0); aggiornamento cursori 0x8b01f8-0x8b0224; 19 clamp `cmp #4` in 0x8ae1e4..0x8b16b4 | rilocazione dell'oggetto + riscrittura di 2 cicli + 19 patch | alta |
-| fuoco per giocatore | PageMgr+0xc68 ptr[4] (0x8bd5f8, 0x8bd6d8 `cmp x20,#4`), subito seguito da +0xc88 | non estendibile in loco: hook REPLACE di 2 funzioni | media |
-| memoria cursori / oggetti grafici | `[[0x1306e70]]+0x60` int[0x88][4]; `0x8bf228()+0x1d0` ptr[4]; pagina 0xe +0x1d0 ptr[4] (pannelli anteprima 3D, 0x49ae1c) | nuove tabelle + rimappaggio; 4 pannelli 3D in più nel layout della pagina 0xe (il layout ne ha 4) | alta |
-| pagine CharaWin per slot | id 0x28..0x2b (fabbrica 0x40918c); 17 siti `0x28+i`; link +0x660 ×4; maschera +0x1a8 con if srotolato 0..3 | 4 pagine extra su id liberi (0x64..0x67 [IPOTESI]) + trampolino 0x8bf0ec con rimappaggio per indirizzo di ritorno + ctor 0x4b28a4 | alta |
-| classe selezione | +0x904 [4] (72 accessi / 39 clamp in 3 classi: a1_904_reloc.txt), +0x928 code [4], +0x660 link [4], init srotolato 0x4b80a0-0x4b8294, fabbriche 0xa28 | rilocazione in coda dell'oggetto (114 parole) + hook ctor | media (meccanica) |
-| pagina CharaParts | w20 pannelli (fatto, A1-M1); colori/animazioni per 8 | – | bassa |
-| pagina kart | +0x39c, +0x460 [4] (0x4c2948, 0x4c154c…), azzeramento srotolato 0x4c157c, selettori per slot 4..7 (L_KartSlot_04..07), `cmp w11,#4` 0x4c16d4, 0x49ae1c pannelli [4] | rilocazione + hook onEnter | media |
-| config per giocatore | 13 array `int[4]` contigui cfg+0x1fb4..+0x2074 con ~50 clamp | array ombra nel modulo + hook sui setter/lettori | media |
-| anteprime 3D | 4 posizioni fisse del Multi (screenshot 5c) | layout pagina 0xe / camere | sconosciuta |
-| bit 4 di +0x1a8 | pad del tocco (step5_plan_C) collide con lo slot 4 | spostare il tocco a bit 8 in 4 siti (`C-bis`) | bassa |
+| UI framework cursor selector | object 0xb8 B (0x8bafcc) with 4 states of 0x20; per-frame input p=0..3 unrolled (0x8b0084-0x8b00d0); cursor update 0x8b01f8-0x8b0224; 19 `cmp #4` clamps in 0x8ae1e4..0x8b16b4 | relocation of the object + rewrite of 2 loops + 19 patches | high |
+| per-player focus | PageMgr+0xc68 ptr[4] (0x8bd5f8, 0x8bd6d8 `cmp x20,#4`), immediately followed by +0xc88 | cannot be extended in place: REPLACE hook of 2 functions | medium |
+| cursor memory / graphic objects | `[[0x1306e70]]+0x60` int[0x88][4]; `0x8bf228()+0x1d0` ptr[4]; page 0xe +0x1d0 ptr[4] (3D preview panels, 0x49ae1c) | new tables + remapping; 4 more 3D panels in the layout of page 0xe (the layout has 4) | high |
+| CharaWin pages per slot | id 0x28..0x2b (factory 0x40918c); 17 sites `0x28+i`; link +0x660 ×4; mask +0x1a8 with unrolled if 0..3 | 4 extra pages on free ids (0x64..0x67 [HYPOTHESIS]) + trampoline 0x8bf0ec with remapping by return address + ctor 0x4b28a4 | high |
+| selection class | +0x904 [4] (72 accesses / 39 clamps in 3 classes: a1_904_reloc.txt), +0x928 code [4], +0x660 link [4], unrolled init 0x4b80a0-0x4b8294, factories 0xa28 | relocation to the tail of the object (114 words) + ctor hook | medium (mechanical) |
+| CharaParts page | w20 panels (done, A1-M1); colours/animations for 8 | – | low |
+| kart page | +0x39c, +0x460 [4] (0x4c2948, 0x4c154c…), unrolled zeroing 0x4c157c, selectors for slots 4..7 (L_KartSlot_04..07), `cmp w11,#4` 0x4c16d4, 0x49ae1c panels [4] | relocation + onEnter hook | medium |
+| per-player config | 13 contiguous `int[4]` arrays cfg+0x1fb4..+0x2074 with ~50 clamps | shadow arrays in the module + hook on setters/readers | medium |
+| 3D previews | 4 fixed positions of the Multi (screenshot 5c) | layout of page 0xe / cameras | unknown |
+| bit 4 of +0x1a8 | touch pad (step5_plan_C) collides with slot 4 | move the touch to bit 8 in 4 sites (`C-bis`) | low |
 
-## Perché ci si è fermati
-Decine di siti in cinque sottosistemi del framework UI con semantica in parte sconosciuta (pagina 0xe, cursori grafici,
-PageMgr): rischio alto di regressione 1-4P e di settimane di lavoro, contro un'alternativa funzionante (due turni).
-Il layout 8pl resta caricabile con `MK8DX_LYT8=8` ma, senza questi lavori, mostra pannelli statici.
+## Why we stopped
+Dozens of sites in five subsystems of the UI framework with partly unknown semantics (page 0xe, graphic cursors,
+PageMgr): high risk of 1-4P regression and of weeks of work, against a working alternative (two rounds).
+The 8pl layout can still be loaded with `MK8DX_LYT8=8` but, without this work, it shows static panels.
 
-## Se si vuole procedere
-Ordine consigliato: A1-M2 (rilocazione +0x904, provabile isolata in 1-4P) → pagine CharaWin extra + H-A2-4 → selettore e
-PageMgr → +0x8c0 = N → pagina kart → config ombra → layout 8pl + pagina 0xe. Prerequisito: gara con 8 locali stabile (step 6),
-altrimenti non si può verificare la fine del flusso.
+## If we want to proceed
+Recommended order: A1-M2 (relocation of +0x904, testable in isolation in 1-4P) → extra CharaWin pages + H-A2-4 → selector and
+PageMgr → +0x8c0 = N → kart page → shadow config → 8pl layout + page 0xe. Prerequisite: race with 8 locals stable (step 6),
+otherwise the end of the flow cannot be verified.

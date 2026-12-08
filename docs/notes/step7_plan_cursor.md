@@ -1,137 +1,137 @@
-# Step 7 – cursore della pausa per i giocatori 5-8 e colore dell'evidenziazione (analisi statica, main 4.0.1)
+# Step 7 – pause cursor for players 5-8 and highlight colour (static analysis, main 4.0.1)
 
-Base: `../img/main.bin` (offset = indirizzo), `../img/main.ann.asm`; confronto `../v305/main.ann.asm`; RomFS `../romfs-tmp/v4|v3/common.sarc`.
-Estratti in `step7_data (dati non pubblicati)/c_*.asm` e `c_btncursor_colorchange.txt`. `src/` non modificato.
-Etichette: [VERIFICATO] = letto nell'asm / parole lette da main.bin / dati RomFS; [IPOTESI] = da confermare in Eden.
+Base: `../img/main.bin` (offset = address), `../img/main.ann.asm`; comparison `../v305/main.ann.asm`; RomFS `../romfs-tmp/v4|v3/common.sarc`.
+Extracts in `step7_data (unpublished data)/c_*.asm` and `c_btncursor_colorchange.txt`. `src/` not modified.
+Labels: [VERIFIED] = read in the asm / words read from main.bin / RomFS data; [HYPOTHESIS] = to be confirmed in Eden.
 
-Riferimento sintomi (log Eden): l'hook P4 (0x53e404) gira per pauser P5..P8, maschera 0x800000ff, 2 pulsanti; (a) solo con pauser
-P1-P4 il cursore Continua/Abbandona si muove; (b) l'evidenziazione è "quasi sempre rossa".
+Symptom reference (Eden log): the P4 hook (0x53e404) runs for pausers P5..P8, mask 0x800000ff, 2 buttons; (a) only with pausers
+P1-P4 does the Continue/Quit cursor move; (b) the highlight is "almost always red".
 
-## 0. Risposta breve
+## 0. Short answer
 
-| | causa | certezza |
+| | cause | certainty |
 |---|---|---|
-| (a) movimento | il cursore **non riceve eventi**: legge i pad da solo in `0x8b0084` (aggiornamento per frame della pagina), **srotolato sui pad 0..3** (`0x8b00e0(cur,0..3)`); i pad 4..7 non vengono mai letti. Anche la tabella del focus `mgr+0xc68` ha 4 voci (ciclo `cmp x20,#4` a 0x8bd96c) e lo stato per pad è `cur+0x28+min(pad,0→)·0x20` (clamp `pad<4 ? pad : 0`) | [VERIFICATO] |
-| (a) conferma (A) | la conferma passa dallo scanner del pulsante (0x8b4038 → 0x8b4174) ma è condizionata da `0x8ae21c(item,pad)`: slot `clamp(pad)` in stato ≥3 **e** indice dello slot == indice del pulsante. Per pad ≥4 lo slot è lo **0**, che il nostro hook P4 rimette subito in stato 2 (chiama `0x8afaf0(cur,i)` per i non-pauser 4..7 → clamp → slot 0): con pauser P5..P7 A non fa nulla; con P8 A funziona solo su Continua (indice iniziale) | [VERIFICATO] |
-| (a) effetto collaterale | lo stesso `0x8afaf0(cur,4..7)` dell'hook P4 azzera lo slot 0 anche quando il pauser è **P1**: in 5-8P P1 mette in pausa ma perde il cursore attivo (stato 2: serve un tasto per riattivarlo) | [VERIFICATO] codice, effetto a video [IPOTESI] |
-| (b) colore | l'evidenziazione è il cursore grafico `cm_L_BtnCursor_0i` della pagina globale `cm_Page_Cursor` (componente 13 del UI manager, `[0x8bf228()]+0x1d0+i·8`), **uno per pad 0..3**; il colore è il frame `i+1` del gruppo `ColorChange`, impostato **una sola volta** alla creazione (0x49a9c4 `bl 0x442ca0`, unico chiamante). Ogni sito sceglie l'oggetto con `clamp(pad)` → per pad ≥4 si usa il cursore di P1 (giallo). Frame 4.0.1: 1 giallo, 2 ciano, 3 **rosso** (255,65,65), 4 verde, 5 rosso, 6 blu, 7 rosso, 8 blu, 9 viola, 10 arancio | meccanismo [VERIFICATO] |
-| (b) "rosso" | nessun percorso del main produce un frame >4: un cursore rosso visibile può essere solo l'oggetto 2 (P3). Per pauser P5..P8 il main mostra il giallo di P1 (o nessun cursore attivo, vedi sopra), mai il colore del giocatore. Il "quasi sempre rosso" non si spiega staticamente → diagnostica §5 | [IPOTESI] |
-| novità 4.0.1 | `cm_Page_Cursor` 4.0.1 ha **8** parti `cm_L_BtnCursor_00..07` (3.0.5: 4) e `ColorChange` arriva al frame **10** (3.0.5: 6). Il main 4.0.1 cicla sui nomi 07..00 (0x49a958) ma crea solo 0..3 e **nasconde 04..07** (0x49a9cc); il 3.0.5 crea 4 cursori srotolati senza ciclo. Frame 7..10 = rosso, blu, viola, arancio = i colori P5..P8 dei pannelli `rc_Pause_SgOunce_00` | [VERIFICATO] dati e codice; corrispondenza frame↔P5..P8 [IPOTESI forte] |
+| (a) movement | the cursor **receives no events**: it reads the pads by itself in `0x8b0084` (per-frame update of the page), **unrolled on pads 0..3** (`0x8b00e0(cur,0..3)`); pads 4..7 are never read. Also the focus table `mgr+0xc68` has 4 entries (loop `cmp x20,#4` at 0x8bd96c) and the per-pad state is `cur+0x28+min(pad,0→)·0x20` (clamp `pad<4 ? pad : 0`) | [VERIFIED] |
+| (a) confirmation (A) | the confirmation goes through the button scanner (0x8b4038 → 0x8b4174) but is conditioned by `0x8ae21c(item,pad)`: slot `clamp(pad)` in state ≥3 **and** slot index == button index. For pad ≥4 the slot is **0**, which our P4 hook immediately puts back in state 2 (it calls `0x8afaf0(cur,i)` for the non-pausers 4..7 → clamp → slot 0): with pausers P5..P7 A does nothing; with P8 A works only on Continue (initial index) | [VERIFIED] |
+| (a) side effect | the same `0x8afaf0(cur,4..7)` of the P4 hook zeroes slot 0 even when the pauser is **P1**: in 5-8P P1 pauses but loses the active cursor (state 2: a key is needed to reactivate it) | [VERIFIED] code, on-screen effect [HYPOTHESIS] |
+| (b) colour | the highlight is the graphic cursor `cm_L_BtnCursor_0i` of the global page `cm_Page_Cursor` (component 13 of the UI manager, `[0x8bf228()]+0x1d0+i·8`), **one per pad 0..3**; the colour is frame `i+1` of the `ColorChange` group, set **only once** at creation (0x49a9c4 `bl 0x442ca0`, only caller). Each site chooses the object with `clamp(pad)` → for pad ≥4 the cursor of P1 (yellow) is used. Frames 4.0.1: 1 yellow, 2 cyan, 3 **red** (255,65,65), 4 green, 5 red, 6 blue, 7 red, 8 blue, 9 purple, 10 orange | mechanism [VERIFIED] |
+| (b) "red" | no path of the main produces a frame >4: a visible red cursor can only be object 2 (P3). For pausers P5..P8 the main shows the yellow of P1 (or no active cursor, see above), never the player's colour. The "almost always red" is not explained statically → diagnostics §5 | [HYPOTHESIS] |
+| news 4.0.1 | `cm_Page_Cursor` 4.0.1 has **8** parts `cm_L_BtnCursor_00..07` (3.0.5: 4) and `ColorChange` reaches frame **10** (3.0.5: 6). The main 4.0.1 loops over the names 07..00 (0x49a958) but creates only 0..3 and **hides 04..07** (0x49a9cc); 3.0.5 creates 4 unrolled cursors without a loop. Frames 7..10 = red, blue, purple, orange = the colours P5..P8 of the `rc_Pause_SgOunce_00` panels | [VERIFIED] data and code; frame↔P5..P8 match [strong HYPOTHESIS] |
 
-**Correzione proposta (minima, solo pausa, solo con `view8::split`):**
-1. **Modifica dell'hook P4** (0x53e404): per i non-pauser 4..7 aggiornare solo le maschere, **niente `0x8afaf0`**; per pauser ≥4 chiamare
-   `0x8af3f4(cur, p, …)` (usa lo slot 0, libero perché P1 non è il pauser) e **ricolorare il cursore grafico 0** con il frame `7+(p-4)`.
-2. **TRAMPOLINE 0x8b0084** (`f81e0ff3`): se la pagina del cursore è Race_Pause (0x6f) aperta da un pauser p ≥4: durante `Orig` spegnere
-   temporaneamente il bit 0 di `page+0x1a8` (P1 non deve pilotare lo slot 0 condiviso), poi chiamare `0x8b00e0(cur, p)`.
-3. **Ripristino del colore** (frame 1) all'uscita dalla pausa: nel `PageLinkHook` esistente (0x8ba5fc) quando `page+0xe8 == 0x6f`.
+**Proposed fix (minimal, pause only, only with `view8::split`):**
+1. **Change of the P4 hook** (0x53e404): for the non-pausers 4..7 update only the masks, **no `0x8afaf0`**; for pausers ≥4 call
+   `0x8af3f4(cur, p, …)` (uses slot 0, free because P1 is not the pauser) and **recolour the graphic cursor 0** with frame `7+(p-4)`.
+2. **TRAMPOLINE 0x8b0084** (`f81e0ff3`): if the cursor page is Race_Pause (0x6f) opened by a pauser p ≥4: during `Orig` temporarily
+   turn off bit 0 of `page+0x1a8` (P1 must not drive the shared slot 0), then call `0x8b00e0(cur, p)`.
+3. **Restoring the colour** (frame 1) on leaving the pause: in the existing `PageLinkHook` (0x8ba5fc) when `page+0xe8 == 0x6f`.
 
-Nessun sito di clamp viene toccato; in 1-4P e in tutti gli altri menu il comportamento è identico (vedi §4).
+No clamp site is touched; in 1-4P and in all the other menus the behaviour is identical (see §4).
 
-## 1. La classe cursore (pagina+0x1b0) [VERIFICATO] — `c_cursor_*.asm`
+## 1. The cursor class (page+0x1b0) [VERIFIED] — `c_cursor_*.asm`
 
-Layout dell'oggetto (dai siti di 0x8af3f4, 0x8afc54 init, 0x8b00e0):
+Object layout (from the sites of 0x8af3f4, 0x8afc54 init, 0x8b00e0):
 
-| offset | significato |
+| offset | meaning |
 |---|---|
-| +0x8 | pagina proprietaria |
-| +0x10 / +0x18 | numero di voci / array di item (item = pulsante+0x30; item+0x58 = maschera pad del pulsante = pulsante+0x88, bit31 attivo; item+0x68 = indice; item+0x78 visibile; item+0x60 = cursore) |
-| +0x20 | navigatore (vt+0: `next(idx, tasti)`) |
-| +0x28 + s·0x20, s = 0..3 | **slot per pad**: +0 stato (0 nessuno, 1/2 inattivo, 3/4 attivo, 5..7 deciso), +4 flag, +8 indice corrente, +0xc, +0x10 indice precedente, +0x14..+0x1c posizione |
-| +0xa8 / +0xac / +0xb0 | maschera tasti di movimento / di riattivazione / bit per pad (azzerato da 0x8b01ec) |
+| +0x8 | owner page |
+| +0x10 / +0x18 | number of entries / item array (item = button+0x30; item+0x58 = pad mask of the button = button+0x88, bit31 active; item+0x68 = index; item+0x78 visible; item+0x60 = cursor) |
+| +0x20 | navigator (vt+0: `next(idx, keys)`) |
+| +0x28 + s·0x20, s = 0..3 | **per-pad slot**: +0 state (0 none, 1/2 inactive, 3/4 active, 5..7 decided), +4 flag, +8 current index, +0xc, +0x10 previous index, +0x14..+0x1c position |
+| +0xa8 / +0xac / +0xb0 | mask of movement keys / of reactivation / bit per pad (zeroed by 0x8b01ec) |
 
-Lo slot 3 finisce a +0xa8 e +0xa8.. sono le maschere: **l'array non si può estendere sul posto** (servirebbe riallocare il cursore e
-toccare 15+ siti, più la tabella globale dell'ultimo indice per pagina `[[0x1306e70]+0x60] + idPagina·16`, 4 × s32 per pagina, indice
-`clamp(pad)` a 0x8af55c..0x8af5d0 / 0x8afbec / 0x8afc54). Scartato.
+Slot 3 ends at +0xa8 and +0xa8.. are the masks: **the array cannot be extended in place** (the cursor would have to be reallocated and
+15+ sites touched, plus the global table of the last index per page `[[0x1306e70]+0x60] + pageId·16`, 4 × s32 per page, index
+`clamp(pad)` at 0x8af55c..0x8af5d0 / 0x8afbec / 0x8afc54). Discarded.
 
-Funzioni:
+Functions:
 
-| funzione | ruolo | per pad ≥4 |
+| function | role | for pad ≥4 |
 |---|---|---|
-| **0x8b0084** (`f81e0ff3`) | per frame, chiamata da 0x8bc45c con `page+0x1b0`: `0x8b00e0(cur, 0..3)` **srotolato** | **mai chiamata con 4..7** ← causa (a) |
-| 0x8b00e0 (`f81c0ff7`) | `mgr=0x8bdc8c(); if (mgr+0xc68[clamp(p)] != page) return; if (!0x8ba634(page,p)) return; s=slot[clamp(p)]; if (s.stato ∈ 5..7) return; pad=0x8bf158(p); t=pad+0x14;` stato 2: `t & cur+0xac` → `0x8af3f4(cur,p,s.idx,t,1,0)`; stato 3/4: `t & cur+0xa8` → `n = nav->next(s.idx,t)` → `0x8af3f4(cur,p,n,t,1,0)` | funzionerebbe (clamp → slot 0, `0x8bf158(p)` → pad extra con la mod) |
-| 0x8af3f4 (`d10303ff`) | seleziona: controlla bit `1<<p` (non clampato) in page+0x1a8, slot `clamp(p)` (0x8af474/0x8af490), `0x8af87c` verifica il bit p nella maschera dell'item, imposta stato 4, evento focus-in all'item (vt+0x58, ev+0x2c = p), `[0x8bf09c()]+0x30 |= 1<<p` (azzerato ogni frame a 0x8bf06c), animazione `In` del cursore grafico `clamp(p)` | slot 0 |
-| 0x8afaf0 (`d101c3ff`) | "rilascia": se bit p in page+0x1a8, slot `clamp(p)` (0x8afb48): stato → 2 + evento focus-out | **slot 0** ← colpisce P1 / il pauser |
-| 0x8b01ec (`f81e0ff3`) | per frame (0x8bdac0/0x8bdba4): `0x8b0238(cur, 0..3)` srotolato, poi `cur+0xb0 = 0` | lo slot 0 viene disegnato come pad 0 |
-| 0x8b0238 (`d10403ff`) | disegno: se `mgr+0xc68[clamp(p)] == page` e stato slot ≥4 (0x8b0310): cursore grafico `clamp(p)` posizionato sull'item (0x8ae628 = item vt+0x70), animazioni | — |
-| 0x8ae21c (`f9403009`) | `item è selezionato dal pad p` = slot `clamp(p)` stato ≥3 && slot.idx == item+0x68 | slot 0 |
-| 0x8affa4 / 0x8b0034 / 0x8aff64 / 0x8aff4c / 0x8afbec | animazione decide (clamp 0x8affcc) / stato 6,7 → 5,3/4 (0x8b0040) / perdita focus (0x8aff70) / bit +0xb0 / ultimo indice (0x8afc1c) | slot 0 |
+| **0x8b0084** (`f81e0ff3`) | per frame, called from 0x8bc45c with `page+0x1b0`: `0x8b00e0(cur, 0..3)` **unrolled** | **never called with 4..7** ← cause (a) |
+| 0x8b00e0 (`f81c0ff7`) | `mgr=0x8bdc8c(); if (mgr+0xc68[clamp(p)] != page) return; if (!0x8ba634(page,p)) return; s=slot[clamp(p)]; if (s.state ∈ 5..7) return; pad=0x8bf158(p); t=pad+0x14;` state 2: `t & cur+0xac` → `0x8af3f4(cur,p,s.idx,t,1,0)`; state 3/4: `t & cur+0xa8` → `n = nav->next(s.idx,t)` → `0x8af3f4(cur,p,n,t,1,0)` | would work (clamp → slot 0, `0x8bf158(p)` → extra pad with the mod) |
+| 0x8af3f4 (`d10303ff`) | selects: checks bit `1<<p` (not clamped) in page+0x1a8, slot `clamp(p)` (0x8af474/0x8af490), `0x8af87c` checks bit p in the item mask, sets state 4, focus-in event to the item (vt+0x58, ev+0x2c = p), `[0x8bf09c()]+0x30 |= 1<<p` (zeroed every frame at 0x8bf06c), `In` animation of the graphic cursor `clamp(p)` | slot 0 |
+| 0x8afaf0 (`d101c3ff`) | "release": if bit p in page+0x1a8, slot `clamp(p)` (0x8afb48): state → 2 + focus-out event | **slot 0** ← hits P1 / the pauser |
+| 0x8b01ec (`f81e0ff3`) | per frame (0x8bdac0/0x8bdba4): `0x8b0238(cur, 0..3)` unrolled, then `cur+0xb0 = 0` | slot 0 is drawn as pad 0 |
+| 0x8b0238 (`d10403ff`) | drawing: if `mgr+0xc68[clamp(p)] == page` and slot state ≥4 (0x8b0310): graphic cursor `clamp(p)` positioned on the item (0x8ae628 = item vt+0x70), animations | — |
+| 0x8ae21c (`f9403009`) | `item is selected by pad p` = slot `clamp(p)` state ≥3 && slot.idx == item+0x68 | slot 0 |
+| 0x8affa4 / 0x8b0034 / 0x8aff64 / 0x8aff4c / 0x8afbec | decide animation (clamp 0x8affcc) / state 6,7 → 5,3/4 (0x8b0040) / focus loss (0x8aff70) / bit +0xb0 / last index (0x8afc1c) | slot 0 |
 
-Gli altri `cmp #4` citati non sono clamp: 0x8af620 (`stato == 4`), 0x8afff0 (`(stato & ~1) == 4`), 0x8b0310 (`stato >= 4`);
-`sub #5; cmp #2/#3` = "slot in stato deciso 5..6 / 5..7".
+The other `cmp #4` cited are not clamps: 0x8af620 (`state == 4`), 0x8afff0 (`(state & ~1) == 4`), 0x8b0310 (`state >= 4`);
+`sub #5; cmp #2/#3` = "slot in decided state 5..6 / 5..7".
 
-**Focus per pad** [VERIFICATO] — `c_focus_mgr_8bd890.asm`: UI manager (0x8bdc8c, oggetto 0xda0 B ctor 0x8bcd80) `+0xc68` = 4 puntatori
-(memset 0x70 a 0x8bce10). Ogni frame 0x8bd890..0x8bd970, per pad 0..3 (`cmp x20,#4` 0x8bd96c, `f100129f`), assegna la pagina più in alto
-della lista con bit pad in `page+0x190` (0x8bd920), chiamando 0x8ba624/0x8ba614 (perdita/acquisto focus). `page+0x190` = `0xffffffff` di
-default (ctor base 0x8ba3b8 `mov w9,#-1` → 0x8ba43c). Quindi in pausa `mgr+0xc68[0]` = pagina pausa [IPOTESI forte: è in cima alla lista].
+**Focus per pad** [VERIFIED] — `c_focus_mgr_8bd890.asm`: UI manager (0x8bdc8c, object 0xda0 B ctor 0x8bcd80) `+0xc68` = 4 pointers
+(memset 0x70 at 0x8bce10). Every frame 0x8bd890..0x8bd970, for pad 0..3 (`cmp x20,#4` 0x8bd96c, `f100129f`), assigns the topmost page
+of the list with pad bit in `page+0x190` (0x8bd920), calling 0x8ba624/0x8ba614 (focus loss/gain). `page+0x190` = `0xffffffff` by
+default (base ctor 0x8ba3b8 `mov w9,#-1` → 0x8ba43c). Therefore during the pause `mgr+0xc68[0]` = pause page [strong HYPOTHESIS: it is at the top of the list].
 
-**Conferma (A)** [VERIFICATO] — `c_btn_events_435a5c.asm`, `c_scanner_event_8b4174.asm`: pulsante (0x3d0 B, ctor 0x434d90, vtable
-[0x13084e8]+0x10, item a +0x30) con scanner proprio a +0xd8 (classe 0x8b4010, registrato sull'item con 0x8ae9cc). Scanner 0x8b4038:
-`0x8ae0d0(item,p)` (bit p nella maschera +0x88, bit p in page+0x1a8) → 0x8b4174: `+0x24 & trig` (=1, scritto a 0x43552c) →
-**`0x8ae21c(item,p)`** → evento → item vt+0x58 = 0x435a5c → vt+0x90 = 0x435ba0 (decide: `0x8affa4(cur,p)`, link +0x158 con 0x8ba5fc).
-Con la mod lo scanner copre già i pad 4 (nativo) e 5..7 (BtnScanHook): manca solo lo slot del cursore in stato ≥3 sul pulsante giusto.
+**Confirmation (A)** [VERIFIED] — `c_btn_events_435a5c.asm`, `c_scanner_event_8b4174.asm`: button (0x3d0 B, ctor 0x434d90, vtable
+[0x13084e8]+0x10, item at +0x30) with its own scanner at +0xd8 (class 0x8b4010, registered on the item with 0x8ae9cc). Scanner 0x8b4038:
+`0x8ae0d0(item,p)` (bit p in the mask +0x88, bit p in page+0x1a8) → 0x8b4174: `+0x24 & trig` (=1, written at 0x43552c) →
+**`0x8ae21c(item,p)`** → event → item vt+0x58 = 0x435a5c → vt+0x90 = 0x435ba0 (decides: `0x8affa4(cur,p)`, link +0x158 with 0x8ba5fc).
+With the mod the scanner already covers pad 4 (native) and 5..7 (BtnScanHook): only the cursor slot in state ≥3 on the right button is missing.
 
-## 2. Perché oggi con pauser P5..P8 il cursore è fermo [VERIFICATO]
+## 2. Why today with pausers P5..P8 the cursor is still [VERIFIED]
 
-Sequenza in vt75 0x53e0bc + hook P4 con pauser p (es. 4 = P5), multi (`pause+0x51d = 1`):
-1. ciclo originale i = 0..3 (non pauser): `0x8afaf0(cur,i)` → slot i stato 2; il bit i resta in `page+0x1a8` (pannelli).
-2. hook, i = 4 (pauser): maschere +0x88 |= bit 4, `0x8af3f4(cur,4,btn0.idx,0,1,0)` → **slot 0** stato 4, focus-in, cursore grafico 0 (giallo).
-3. hook, i = 5,6,7 (non pauser): `0x8afaf0(cur,i)` → clamp → **slot 0** stato 2 + focus-out. Il cursore del pauser è spento.
-4. ogni frame `0x8b0084` legge solo i pad 0..3: P5 non può né muovere (pad 4 mai letto) né riattivare; A passa lo scanner ma
-   `0x8ae21c(item,4)` vede lo slot 0 in stato 2 → nessuna conferma. Con pauser P8 il passo 3 non avviene dopo il 2 (i = 7 è l'ultimo):
-   slot 0 in stato 4 su Continua → A conferma Continua, il movimento resta impossibile.
-5. con pauser **P1** (p = 0) il passo 3 vale per i = 4..7 → lo slot 0 di P1 torna a 2 subito dopo l'assegnazione (regressione dell'hook P4).
+Sequence in vt75 0x53e0bc + P4 hook with pauser p (e.g. 4 = P5), multi (`pause+0x51d = 1`):
+1. original loop i = 0..3 (non-pausers): `0x8afaf0(cur,i)` → slot i state 2; bit i stays in `page+0x1a8` (panels).
+2. hook, i = 4 (pauser): masks +0x88 |= bit 4, `0x8af3f4(cur,4,btn0.idx,0,1,0)` → **slot 0** state 4, focus-in, graphic cursor 0 (yellow).
+3. hook, i = 5,6,7 (non-pausers): `0x8afaf0(cur,i)` → clamp → **slot 0** state 2 + focus-out. The pauser's cursor is turned off.
+4. every frame `0x8b0084` reads only pads 0..3: P5 can neither move (pad 4 never read) nor reactivate; A passes the scanner but
+   `0x8ae21c(item,4)` sees slot 0 in state 2 → no confirmation. With pauser P8 step 3 does not happen after 2 (i = 7 is the last):
+   slot 0 in state 4 on Continue → A confirms Continue, movement stays impossible.
+5. with pauser **P1** (p = 0) step 3 applies for i = 4..7 → P1's slot 0 goes back to 2 right after the assignment (regression of the P4 hook).
 
-Il ritorno con B (annulla, vt90 0x53ea20, evento dello scanner della pagina con `ev+0x2c == pauser`) non dipende dal cursore: dovrebbe
-già funzionare per P5..P8 [IPOTESI forte, da provare].
+The return with B (cancel, vt90 0x53ea20, scanner event of the page with `ev+0x2c == pauser`) does not depend on the cursor: it should
+already work for P5..P8 [strong HYPOTHESIS, to be tested].
 
-## 3. Colore dell'evidenziazione [VERIFICATO salvo dove indicato] — `c_page_cursor_49a8b8.asm`, `c_btncursor_442a84.asm`, `c_btncursor_colorchange.txt`
+## 3. Highlight colour [VERIFIED except where indicated] — `c_page_cursor_49a8b8.asm`, `c_btncursor_442a84.asm`, `c_btncursor_colorchange.txt`
 
-- Pagina `cm_Page_Cursor` (alloc 0x1f8 a 0x408efc, ctor 0x49a8c4, nome 0x49a8b8), onCreate 0x49a8fc: ciclo `w22 = 0x41..0x3a`, nome
+- Page `cm_Page_Cursor` (alloc 0x1f8 at 0x408efc, ctor 0x49a8c4, name 0x49a8b8), onCreate 0x49a8fc: loop `w22 = 0x41..0x3a`, name
   `"cm_L_BtnCursor_0" + ('0'+i)`, i = w22-0x3a = 7..0; **i ≤ 3** (0x49a968 `cmp x25,#3; b.hi`): alloc 0xc8, ctor 0x442a84(obj,i),
-  0x8bbf04, `page[0x1d0+i·8] = obj`, **`0x442ca0(obj, i+1)`** (0x49a9c4, unico chiamante in tutto il main); **i ≥ 4**: pane trovato con
-  0x725ad0 e reso invisibile (`+0x58 &= ~1`). La pagina ha posto solo per 4 puntatori (+0x1d0..+0x1e8; +0x1f0 float, +0x1f4 byte).
-- 3.0.5 (0x49740c): 4 creazioni srotolate `cm_L_BtnCursor_03..00`, nessun ciclo né ramo "nascondi" → il ciclo a 8 nomi è codice nuovo del 4.0.1.
-- Oggetto cursore (0x442ae4 = bind): gruppi 0 `In/Out`, 1 `Decide/Loop`, 2 `SizeChange` (0x442c7c), 3 **`ColorChange`** (0x442ca0:
-  `0x8ad3c4(gruppo3, (float)n, 0)`); solo 0x442ca0 e il bind (frame 0) toccano il gruppo 3.
-- Il pulsante della pausa (`cm_L_CmnBtn_00`) non ha animazioni di colore (solo InOut, Decide, Loop, OnOff): l'evidenziazione colorata è il
-  cursore grafico sovrapposto.
-- Scelta dell'oggetto: `[0x8bf228()]+0x1d0 + clamp(pad)·8` in 0x8ae628 (0x8ae64c), 0x8af690, 0x8affd8 (0x8affcc), 0x8b02cc (0x8b0278),
-  0x8b08ac (0x8b08a4), 0x8bd87c → pad ≥4 = **oggetto 0 = giallo**.
-- Colori `ColorChange` (P_BtnCursorBase_00, RGB al frame intero):
+  0x8bbf04, `page[0x1d0+i·8] = obj`, **`0x442ca0(obj, i+1)`** (0x49a9c4, only caller in the whole main); **i ≥ 4**: pane found with
+  0x725ad0 and made invisible (`+0x58 &= ~1`). The page has room only for 4 pointers (+0x1d0..+0x1e8; +0x1f0 float, +0x1f4 byte).
+- 3.0.5 (0x49740c): 4 unrolled creations `cm_L_BtnCursor_03..00`, no loop nor "hide" branch → the 8-name loop is new code of 4.0.1.
+- Cursor object (0x442ae4 = bind): groups 0 `In/Out`, 1 `Decide/Loop`, 2 `SizeChange` (0x442c7c), 3 **`ColorChange`** (0x442ca0:
+  `0x8ad3c4(group3, (float)n, 0)`); only 0x442ca0 and the bind (frame 0) touch group 3.
+- The pause button (`cm_L_CmnBtn_00`) has no colour animations (only InOut, Decide, Loop, OnOff): the coloured highlight is the
+  overlapped graphic cursor.
+- Choice of the object: `[0x8bf228()]+0x1d0 + clamp(pad)·8` in 0x8ae628 (0x8ae64c), 0x8af690, 0x8affd8 (0x8affcc), 0x8b02cc (0x8b0278),
+  0x8b08ac (0x8b08a4), 0x8bd87c → pad ≥4 = **object 0 = yellow**.
+- `ColorChange` colours (P_BtnCursorBase_00, RGB at the integer frame):
 
 | frame | 4.0.1 | 3.0.5 |
 |---|---|---|
-| 1 | (255,200,0) giallo – P1 | uguale |
-| 2 | (0,255,255) ciano – P2 | (0,120,255) |
-| 3 | **(255,65,65) rosso – P3** | uguale |
-| 4 | (60,230,10) verde – P4 | uguale |
-| 5 | (240,20,10) rosso | uguale (squadra rossa) |
-| 6 | (0,120,255) blu | (10,50,220) (squadra blu) |
-| 7..10 | (240,20,10) rosso, (0,60,255) blu, (120,0,255) viola, (245,28,0) arancio | – (frameSize 6) |
+| 1 | (255,200,0) yellow – P1 | same |
+| 2 | (0,255,255) cyan – P2 | (0,120,255) |
+| 3 | **(255,65,65) red – P3** | same |
+| 4 | (60,230,10) green – P4 | same |
+| 5 | (240,20,10) red | same (red team) |
+| 6 | (0,120,255) blue | (10,50,220) (blue team) |
+| 7..10 | (240,20,10) red, (0,60,255) blue, (120,0,255) purple, (245,28,0) orange | – (frameSize 6) |
 
-  I pannelli 8pl della pausa mostrano per P5..P8 rosso, blu, viola, arancio = frame 7..10 → colore del cursore per il giocatore k (0-based)
-  = `k < 4 ? k+1 : k+3` [IPOTESI forte].
-- `PlayerColorIdxHook` (0x86a720 in 0x86a708) non c'entra: 0x86a708 non è usato dal cursore (il colore del cursore non passa da lì).
+  The 8pl pause panels show for P5..P8 red, blue, purple, orange = frames 7..10 → cursor colour for player k (0-based)
+  = `k < 4 ? k+1 : k+3` [strong HYPOTHESIS].
+- `PlayerColorIdxHook` (0x86a720 in 0x86a708) is irrelevant: 0x86a708 is not used by the cursor (the cursor colour does not go through there).
 
-**Perché "rosso"**: staticamente il main non arriva mai ai frame 5..10; un cursore rosso può essere solo l'oggetto 2 (frame 3, P3).
-Per pauser P1..P4 il colore atteso è quello del pauser (con la regressione su P1, §2.5); per P5..P8 giallo o nessun cursore attivo.
-Se in Eden si vede rosso anche con pauser P1/P2/P4, allora lo slot disegnato è il 2 (o un altro cursore): verificare con la diagnostica §5.
+**Why "red"**: statically the main never reaches frames 5..10; a red cursor can only be object 2 (frame 3, P3).
+For pausers P1..P4 the expected colour is the pauser's (with the regression on P1, §2.5); for P5..P8 yellow or no active cursor.
+If in Eden red is seen even with pauser P1/P2/P4, then the drawn slot is 2 (or another cursor): verify with the diagnostics §5.
 
-## 4. Correzione
+## 4. Fix
 
-### 4.1 Hook P4 corretto (sostituisce il corpo di `PauseAssignExtraHook`, stesso sito 0x53e404 `320007e8`)
+### 4.1 Corrected P4 hook (replaces the body of `PauseAssignExtraHook`, same site 0x53e404 `320007e8`)
 ```cpp
 namespace pause8 {
-    static int tint = 1;                                   /* frame ColorChange attuale del cursore grafico 0 */
-    static void TintCursor0(int frame) {                   /* 0x442ca0(obj, n): gruppo 3 ColorChange, frame n */
+    static int tint = 1;                                   /* current ColorChange frame of the graphic cursor 0 */
+    static void TintCursor0(int frame) {                   /* 0x442ca0(obj, n): group 3 ColorChange, frame n */
         if (frame == tint) return;
-        uint8_t* cp = mk8dx::Fn<uint8_t* (*)()>(0x8bf228)();             /* pagina cm_Page_Cursor (componente 13) */
+        uint8_t* cp = mk8dx::Fn<uint8_t* (*)()>(0x8bf228)();             /* page cm_Page_Cursor (component 13) */
         uint8_t* g0 = cp ? *(uint8_t**)(cp + 0x1d0) : nullptr;
         if (!g0) return;
         mk8dx::Fn<void (*)(uint8_t*, int)>(0x442ca0)(g0, frame);
         tint = frame;
     }
-    static int Owner(uint8_t* cur) {                       /* pauser >= 4 della pausa attiva che possiede cur, altrimenti -1 */
+    static int Owner(uint8_t* cur) {                       /* pauser >= 4 of the active pause that owns cur, otherwise -1 */
         if (!view8::split || !cur) return -1;
         uint8_t* pg = *(uint8_t**)(cur + 0x8);
         if (!pg || *(int32_t*)(pg + 0xe8) != 0x6f || !(*(uint32_t*)(pg + 0x1a8) >> 31)) return -1;
@@ -139,7 +139,7 @@ namespace pause8 {
         return (p >= 4 && p < 8 && p < view8::nLocal) ? p : -1;
     }
 }
-HOOK_DEFINE_INLINE(PauseAssignExtraHook) {                 /* 0x53e404, dopo il ciclo 0..3 di vt75 0x53e0bc; x19 = pagina pausa */
+HOOK_DEFINE_INLINE(PauseAssignExtraHook) {                 /* 0x53e404, after the 0..3 loop of vt75 0x53e0bc; x19 = pause page */
     static void Callback(exl::hook::InlineCtx* ctx) {
         if (!view8::split) return;
         uint8_t* p = (uint8_t*)ctx->X[19];
@@ -155,79 +155,79 @@ HOOK_DEFINE_INLINE(PauseAssignExtraHook) {                 /* 0x53e404, dopo il 
             } else {
                 for (int k = 0; k < nb; k++) *(uint32_t*)(btn[k] + 0x88) &= ~bit;
                 if (p[0x51d]) *(uint32_t*)(p + 0x1a8) |= bit; else *(uint32_t*)(p + 0x1a8) &= ~bit;
-                /* NIENTE 0x8afaf0(cur,i): con i >= 4 colpirebbe lo slot 0 (clamp 0x8afb48) = P1 o il pauser */
+                /* NO 0x8afaf0(cur,i): with i >= 4 it would hit slot 0 (clamp 0x8afb48) = P1 or the pauser */
             }
         }
-        /* dopo le maschere (anche dei non pauser): lo slot 0 (P1, gia' rilasciato dal ciclo originale) diventa del pauser */
+        /* after the masks (also of the non-pausers): slot 0 (P1, already released by the original loop) becomes the pauser's */
         if (pauser >= 4 && pauser < 8 && nb > 0)
             mk8dx::Fn<void (*)(uint8_t*, int, int, int, int, int)>(0x8af3f4)(cur, pauser, *(int32_t*)(btn[0] + 0x98), 0, 1, 0);
         pause8::TintCursor0(pauser >= 4 && pauser < 8 ? 7 + (pauser - 4) : 1);
-        Logging.Log("[mk8dx-8p] P4: pausa di P%d, maschera 0x%x, pulsanti %d, colore cursore %d", pauser + 1,
+        Logging.Log("[mk8dx-8p] P4: pause of P%d, mask 0x%x, buttons %d, cursor colour %d", pauser + 1,
                     *(uint32_t*)(p + 0x1a8), nb, pause8::tint);
     }
 };
 ```
-- `0x8af3f4` dopo il ciclo: il bit del pauser in page+0x1a8 è già acceso (controllo 0x8af45c), lo slot 0 è in stato 2 (o 0 con flag, primo
-  ingresso) come per un pauser P1 nativo [VERIFICATO percorso]. Con P1 pauser lo slot 0 non viene più toccato → regressione §2.5 risolta.
-- `TintCursor0(1)` anche per pauser 1-4: rimette il giallo se un'uscita non è passata dal ripristino.
+- `0x8af3f4` after the loop: the pauser's bit in page+0x1a8 is already on (check 0x8af45c), slot 0 is in state 2 (or 0 with flag, first
+  entry) as for a native P1 pauser [VERIFIED path]. With P1 pauser slot 0 is no longer touched → regression §2.5 solved.
+- `TintCursor0(1)` also for pausers 1-4: restores yellow if an exit did not go through the restore.
 
-### 4.2 TRAMPOLINE 0x8b0084 – lettura del pad del pauser (`f81e0ff3`, `void (uint8_t* cur)`)
+### 4.2 TRAMPOLINE 0x8b0084 – reading the pauser's pad (`f81e0ff3`, `void (uint8_t* cur)`)
 ```cpp
-HOOK_DEFINE_TRAMPOLINE(CursorPollHook) {                   /* 0x8b0084: 0x8b00e0(cur, 0..3) srotolato */
+HOOK_DEFINE_TRAMPOLINE(CursorPollHook) {                   /* 0x8b0084: 0x8b00e0(cur, 0..3) unrolled */
     static void Callback(uint8_t* cur) {
         int p = pause8::Owner(cur);
         if (p < 0) { Orig(cur); return; }
         uint32_t* m = (uint32_t*)(*(uint8_t**)(cur + 0x8) + 0x1a8);
         uint32_t save = *m;
-        *m = save & ~1u;                                   /* P1 non pilota lo slot 0 condiviso (0x8b00e0 -> 0x8ba634(page,0) falso) */
+        *m = save & ~1u;                                   /* P1 does not drive the shared slot 0 (0x8b00e0 -> 0x8ba634(page,0) false) */
         Orig(cur);
         *m = save;
-        mk8dx::Fn<void (*)(uint8_t*, int)>(0x8b00e0)(cur, p);   /* slot clamp -> 0, mgr+0xc68[0], GetPad(p) = pad extra */
+        mk8dx::Fn<void (*)(uint8_t*, int)>(0x8b00e0)(cur, p);   /* slot clamp -> 0, mgr+0xc68[0], GetPad(p) = extra pad */
     }
 };
-/* exl_main, accanto a BtnScanHook: */
-CursorPollHook::InstallAtOffset(0x8b0084);                 /* parola attesa 0xf81e0ff3 */
+/* exl_main, next to BtnScanHook: */
+CursorPollHook::InstallAtOffset(0x8b0084);                 /* expected word 0xf81e0ff3 */
 ```
-- Il bit 0 viene spento solo durante `Orig` di 0x8b0084, che tocca solo il cursore: i pannelli di P1 (scanner propri) non ne risentono
-  [VERIFICATO: 0x8b0084 chiama solo 0x8b00e0]. Senza questo, con lo slot 0 attivo una direzione di P1 passerebbe da `nav->next` a
-  `0x8af3f4(cur,0,…)`→`0x8af87c`, che nel vanilla non viene mai esercitato con un pad senza bit nei pulsanti [rischio evitato].
-- Disegno: nessun hook. 0x8b01ec disegna lo slot 0 come pad 0 col cursore grafico 0 (ricolorato) sulla voce del pauser.
-- Conferma: con lo slot 0 in stato 3/4 sull'indice giusto `0x8ae21c(item,p)` è vero → A del pauser decide (scanner già esteso).
+- Bit 0 is turned off only during `Orig` of 0x8b0084, which touches only the cursor: P1's panels (own scanners) are not affected
+  [VERIFIED: 0x8b0084 calls only 0x8b00e0]. Without this, with slot 0 active a P1 direction would go from `nav->next` to
+  `0x8af3f4(cur,0,…)`→`0x8af87c`, which in vanilla is never exercised with a pad without a bit in the buttons [risk avoided].
+- Drawing: no hook. 0x8b01ec draws slot 0 as pad 0 with the graphic cursor 0 (recoloured) on the pauser's entry.
+- Confirmation: with slot 0 in state 3/4 on the right index `0x8ae21c(item,p)` is true → the pauser's A decides (scanner already extended).
 
-### 4.3 Ripristino del colore all'uscita (nel `PageLinkHook` esistente, 0x8ba5fc `b940e808`)
+### 4.3 Restoring the colour on exit (in the existing `PageLinkHook`, 0x8ba5fc `b940e808`)
 ```cpp
-/* in testa a PageLinkHook::Callback(page, link): */
-if (page && *(int32_t*)(page + 0xe8) == 0x6f) pause8::TintCursor0(1);   /* Continua (+0x220) e pulsanti (+0x158) passano da qui */
+/* at the top of PageLinkHook::Callback(page, link): */
+if (page && *(int32_t*)(page + 0xe8) == 0x6f) pause8::TintCursor0(1);   /* Continue (+0x220) and buttons (+0x158) pass through here */
 ```
-Le uscite dalla pausa usano 0x8ba5fc: annulla (vt90 0x53ea64 `b 0x8ba5fc` con `pause+0x220`) e decide del pulsante (0x435c20 con
-link +0x158) [VERIFICATO]; altre uscite (fine gara forzata, disconnessione) [IPOTESI] → coperte dal `TintCursor0(1)` al successivo
-ingresso in pausa e, se serve, da un `TintCursor0(1)` anche in SceneInitRace.
+The exits from the pause use 0x8ba5fc: cancel (vt90 0x53ea64 `b 0x8ba5fc` with `pause+0x220`) and decide of the button (0x435c20 with
+link +0x158) [VERIFIED]; other exits (forced end of race, disconnection) [HYPOTHESIS] → covered by `TintCursor0(1)` at the next
+entry into the pause and, if needed, by a `TintCursor0(1)` also in SceneInitRace.
 
-### 4.4 Alternative scartate
-- **Estendere l'array degli slot**: impossibile sul posto (+0xa8.. occupati, §1) e 15+ siti + tabella globale 4 × s32 per pagina.
-- **Hook di tutti i clamp** (0x8af474, 0x8af490, 0x8afb48, 0x8afc1c, 0x8aff70, 0x8affcc, 0x8b0040, 0x8b0108, 0x8b0278, 0x8ae1e4,
-  0x8ae228, 0x8ae274, 0x8ae64c, 0x8b08a4): servirebbe comunque una memoria per gli slot 4..7 → stesso problema.
-- **Cursori grafici 4..7 veri** (dalle parti nascoste `cm_L_BtnCursor_04..07` del 4.0.1, frame 7..10): creazione in un array della mod
-  (la pagina ha posto per 4), hook dei 6 siti `+0x1d0[clamp]` e dei cicli di aggiornamento della pagina cursore (0x49aa1c, 0x49ab14,
-  0x49ab78, 0x49abdc `cmp w1,#4`). Utile solo se più giocatori ≥5 devono avere un cursore contemporaneamente (menu a 8): non per la pausa.
-- **Rimappare il pauser su uno slot 0..3 cambiando GetPad**: GetPad(s) serve anche ai pannelli L_SwitchBtn dei giocatori 1-4 → invasivo.
+### 4.4 Discarded alternatives
+- **Extending the slot array**: impossible in place (+0xa8.. occupied, §1) and 15+ sites + global table 4 × s32 per page.
+- **Hooking all the clamps** (0x8af474, 0x8af490, 0x8afb48, 0x8afc1c, 0x8aff70, 0x8affcc, 0x8b0040, 0x8b0108, 0x8b0278, 0x8ae1e4,
+  0x8ae228, 0x8ae274, 0x8ae64c, 0x8b08a4): memory for slots 4..7 would still be needed → same problem.
+- **Real graphic cursors 4..7** (from the hidden parts `cm_L_BtnCursor_04..07` of 4.0.1, frames 7..10): creation in an array of the mod
+  (the page has room for 4), hook of the 6 sites `+0x1d0[clamp]` and of the update loops of the cursor page (0x49aa1c, 0x49ab14,
+  0x49ab78, 0x49abdc `cmp w1,#4`). Useful only if several players ≥5 must have a cursor at the same time (8-player menu): not for the pause.
+- **Remapping the pauser onto a slot 0..3 by changing GetPad**: GetPad(s) is also needed by the L_SwitchBtn panels of players 1-4 → invasive.
 
-## 5. Rischi e prove in Eden
-1. [IPOTESI forte] `mgr+0xc68[0]` = pagina pausa (focus di P1): se no, 0x8b00e0/0x8b0238 escono subito. Diagnostica in CursorPollHook
-   (solo pagina 0x6f, una riga ogni ~60 frame):
+## 5. Risks and tests in Eden
+1. [strong HYPOTHESIS] `mgr+0xc68[0]` = pause page (focus of P1): if not, 0x8b00e0/0x8b0238 exit immediately. Diagnostics in CursorPollHook
+   (only page 0x6f, one line every ~60 frames):
    ```cpp
    uint8_t* mgr = mk8dx::Fn<uint8_t* (*)()>(0x8bdc8c)(); uint8_t* pg = *(uint8_t**)(cur + 8);
    uint8_t* cp = mk8dx::Fn<uint8_t* (*)()>(0x8bf228)();
-   for (int s = 0; s < 4; s++) Logging.Log("[mk8dx-8p] C: slot %d stato %d idx %d focus=%d gfx=%p", s, *(int32_t*)(cur + 0x28 + s*0x20),
+   for (int s = 0; s < 4; s++) Logging.Log("[mk8dx-8p] C: slot %d state %d idx %d focus=%d gfx=%p", s, *(int32_t*)(cur + 0x28 + s*0x20),
        *(int32_t*)(cur + 0x30 + s*0x20), *(uint8_t**)(mgr + 0xc68 + s*8) == pg, cp ? *(uint8_t**)(cp + 0x1d0 + s*8) : nullptr);
    ```
-   Questa riga serve anche per (b): lo slot con stato ≥4 è quello disegnato; se con pauser P1/P2/P4 risulta attivo lo slot 2, il "rosso" è
-   il cursore di P3 e la causa è a monte (pauser/indice pad), non nel colore.
-2. Pausa da P1..P4 in 8P: cursore e colore del pauser (P1 deve tornare a funzionare); pausa 1P/4P: identica (hook inerti senza split).
-3. Pausa da P5..P8: muove con le direzioni, A su Continua/Abbandona, B torna in gara; colore rosso/blu/viola/arancio (frame 7..10).
-4. Dopo la pausa di P5..P8: nei menu il cursore di P1 di nuovo giallo (ripristino §4.3).
-5. P1..P4 non devono poter muovere né confermare la pausa di P5..P8 (maschere +0x88 e bit 0 spento durante la lettura).
-6. La memoria dell'ultimo indice della pagina 0x6f (slot 0) viene condivisa tra P1 e il pauser ≥5: al massimo la pausa successiva di P1
-   parte da "Abbandona" se l'ultimo pauser vi era sopra [VERIFICATO meccanismo 0x8afbec; impatto cosmetico].
-7. `0x442ca0` cambia solo il frame del gruppo statico: si applica al prossimo calcolo del layout [IPOTESI forte: è anche il modo in cui il
-   colore viene impostato alla creazione].
+   This line also serves for (b): the slot with state ≥4 is the one drawn; if with pauser P1/P2/P4 slot 2 turns out active, the "red" is
+   P3's cursor and the cause is upstream (pauser/pad index), not in the colour.
+2. Pause from P1..P4 in 8P: cursor and colour of the pauser (P1 must work again); pause 1P/4P: identical (hooks inert without split).
+3. Pause from P5..P8: moves with the directions, A on Continue/Quit, B returns to the race; colour red/blue/purple/orange (frames 7..10).
+4. After the pause of P5..P8: in the menus P1's cursor yellow again (restore §4.3).
+5. P1..P4 must not be able to move or confirm the pause of P5..P8 (masks +0x88 and bit 0 off during the read).
+6. The memory of the last index of page 0x6f (slot 0) is shared between P1 and the pauser ≥5: at most the next pause of P1
+   starts from "Quit" if the last pauser was on it [VERIFIED mechanism 0x8afbec; cosmetic impact].
+7. `0x442ca0` changes only the frame of the static group: it applies at the next layout computation [strong HYPOTHESIS: it is also how the
+   colour is set at creation].

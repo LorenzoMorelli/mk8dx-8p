@@ -1,139 +1,139 @@
-# Step 9 – Calamaro senza inchiostro e kart invisibile per P5-P8 (analisi statica, 4 dic 2026)
+# Step 9 – Blooper without ink and invisible kart for P5-P8 (static analysis, 4 Dec 2026)
 
-Bug segnalati su console (gare a 5 e 6, solo P5/P6): A. il Calamaro non macchia la cella di P5/P6; B. il kart di P5/P6 ogni tanto
-sparisce. Analisi solo statica sul main 4.0.1 (offset = main decompresso; IPS = offset + 0x100). Nessuna modifica al codice.
-Legenda: [V] verificato all'indirizzo citato, [I] ipotesi.
+Bugs reported on console (races with 5 and 6 players, only P5/P6): A. the Blooper does not stain the cell of P5/P6; B. the kart of P5/P6
+sometimes disappears. Static analysis only on main 4.0.1 (offset = decompressed main; IPS = offset + 0x100). No code change.
+Legend: [V] verified at the cited address, [H] hypothesis.
 
-## 0. Risposta breve
-- **ScreenFxFlagHook (0x1088c8) NON e' la causa del bug A** [V]. 0x1088c8 ha un solo chiamante (0xcec5c, controller di camera
-  vt+0x38) e scrive un flag (+0x12) in una tabella per vista di un sotto-oggetto di sys+0x268 (`+0x70`) creato SOLO con settings+8 = 4
-  o 7 (0x1082ec/0x1082f4) e con 4 voci da 20 B (0x108304 `orr w1,wzr,#4` -> 0x105b20, count a +0xd8, array a +0xe0). Per P5..P8
-  non esiste un controller di camera, quindi la funzione non viene mai chiamata con le loro viste. L'hook resta corretto per la cella
-  vuota dello spettatore.
-- **Causa del bug A [V]**: gli effetti a schermo del kart k (ScreenInk, ScreenInk_2D_Lv1..3, ScreenBlur, ScreenRocketStart,
-  ScreenWindLine, ScreenWater*, ScreenDigitalPin, ScreenSnow) sono particelle del gruppo ptcl **0x1f + k**. Il gioco le rende visibili
-  solo nella vista il cui kart e' k, cercando la vista in Scene+0xb0[0..3] (4 slot):
-  1. **0x1093e4** (per frame, subito dopo 0x108a2c) marca `flag[v][k]` per v = 0..3 (`cmp x22,#4` a 0x109520) e poi (0x109538..)
-     aggiunge il gruppo 0x1f+k alla vista 3D v (0x3ce528 -> 0x6af940 R) e al layer **2D Sub v** (0x3ce580 -> 0x3c8b34);
-  2. **0x14fc28** (posizionamento davanti alla camera, chiamato 9 volte da 0x14fad8, tra cui ScreenInk) cerca lo slot locale del kart
-     fra 0..3 (`cmp x22,#3` a 0x14fcd0) e se non lo trova esce senza aggiornare la matrice dell'emettitore; poi usa il layer
+## 0. Short answer
+- **ScreenFxFlagHook (0x1088c8) is NOT the cause of bug A** [V]. 0x1088c8 has a single caller (0xcec5c, camera controller
+  vt+0x38) and writes a flag (+0x12) in a per-view table of a sub-object of sys+0x268 (`+0x70`) created ONLY with settings+8 = 4
+  or 7 (0x1082ec/0x1082f4) and with 4 entries of 20 B (0x108304 `orr w1,wzr,#4` -> 0x105b20, count at +0xd8, array at +0xe0). For P5..P8
+  there is no camera controller, so the function is never called with their views. The hook remains correct for the empty cell
+  of the spectator.
+- **Cause of bug A [V]**: the on-screen effects of kart k (ScreenInk, ScreenInk_2D_Lv1..3, ScreenBlur, ScreenRocketStart,
+  ScreenWindLine, ScreenWater*, ScreenDigitalPin, ScreenSnow) are particles of ptcl group **0x1f + k**. The game makes them visible
+  only in the view whose kart is k, looking up the view in Scene+0xb0[0..3] (4 slots):
+  1. **0x1093e4** (per frame, right after 0x108a2c) marks `flag[v][k]` for v = 0..3 (`cmp x22,#4` at 0x109520) and then (0x109538..)
+     adds group 0x1f+k to 3D view v (0x3ce528 -> 0x6af940 R) and to the **2D Sub v** layer (0x3ce580 -> 0x3c8b34);
+  2. **0x14fc28** (placement in front of the camera, called 9 times from 0x14fad8, including ScreenInk) looks for the local slot of the kart
+     among 0..3 (`cmp x22,#3` at 0x14fcd0) and if it does not find it exits without updating the emitter matrix; then it uses the layer
      `layerSystem[slot + 2]` (0x14fcf8).
-  Per P5..P8 lo slot non esiste (la Scene della mod e' un 4P): l'inchiostro viene creato (0x284dc -> 0x109828 -> 0x14f7c8, nessun
-  controllo di vista) ma non e' mai posizionato ne' disegnato in nessuna vista.
-- **Meccanismo comune con gli effetti del kart (derapata, scia, fuoco)** [V, da passare all'altro agente]: 0x108a2c gestisce per le
-  sole viste 0..3 (`cmp x27,#4` a 0x108c5c) anche il gruppo ptcl **10 + k** (effetti del kart k: 0x125b1c, 0x126b90, 0x129424,
-  0x12ddc4, 0x13325c scrivono `group = kart + 0xa` in emitterSet+0xfa) e il bit 0x40 "fermo" (emitterSet+0xd0) sugli emettitori del
-  kart che non e' vicino/visibile in nessuna delle viste 0..3 (0x1091b8..0x1091c4, 0x125ffc/0x126058). Le viste 3D 4..7 restano con il
-  solo gruppo 0 impostato dal reset 0x10563c. Quindi: nelle celle 5-8 non si vede nessun effetto ptcl dei kart; e gli effetti di P5..P8
-  si fermano quando P5..P8 non sono vicini a P1..P4.
-- **Bug B (kart invisibile)**: nessuna causa certa. Il sito piu' sospetto e' la visibilita' per vista del kart **0x16d500**, srotolata
-  per le viste 0..3 e guidata da **Vehicle+0xac** (vista propria), che il gioco assegna con un ciclo srotolato su Scene+0xb0[0..3]
-  (0x16fdb8..0x16ff30): per P5..P8 resta **-1** [V]. Vedi §4.
+  For P5..P8 the slot does not exist (the mod's Scene is a 4P): the ink is created (0x284dc -> 0x109828 -> 0x14f7c8, no
+  view check) but is never positioned nor drawn in any view.
+- **Mechanism shared with the kart effects (drift, slipstream, fire)** [V, to be passed to the other agent]: 0x108a2c handles for the
+  views 0..3 only (`cmp x27,#4` at 0x108c5c) also the ptcl group **10 + k** (effects of kart k: 0x125b1c, 0x126b90, 0x129424,
+  0x12ddc4, 0x13325c write `group = kart + 0xa` in emitterSet+0xfa) and the "stopped" bit 0x40 (emitterSet+0xd0) on the emitters of the
+  kart that is not near/visible in any of the views 0..3 (0x1091b8..0x1091c4, 0x125ffc/0x126058). The 3D views 4..7 keep only
+  group 0 set by the reset 0x10563c. Therefore: in cells 5-8 no ptcl effect of the karts is seen; and the effects of P5..P8
+  stop when P5..P8 are not near P1..P4.
+- **Bug B (invisible kart)**: no certain cause. The most suspicious site is the per-view visibility of the kart **0x16d500**, unrolled
+  for the views 0..3 and driven by **Vehicle+0xac** (own view), which the game assigns with a loop unrolled over Scene+0xb0[0..3]
+  (0x16fdb8..0x16ff30): for P5..P8 it stays **-1** [V]. See §4.
 
-## 1. Strutture coinvolte
-| oggetto | campo | significato | prova |
+## 1. Structures involved
+| object | field | meaning | evidence |
 |---|---|---|---|
-| sys+0x268 (getter 0x398898) | +0x148 u8[4][12] | kart k "vicino" nella vista v (12 B per vista) | 0x108f80, 0x109244 [V] |
-| | +0x178 u8[4][12] | kart k e' il kart della vista v (effetti a schermo) | 0x109408..0x109514 [V] |
-| | +0x88/+0x90 (16 B per kart) | lista degli emettitori del kart k (riempita da 0x10850c con 0x1426b0) | 0x108528, 0x1085c4 [V] |
-| | +0x1a8 | numero di kart (settings+0x180) | 0x108a64 [V] |
-| | +0x1b0 | numero di viewport attivi (Scene vp+8 == 1) | 0x108388 [V] |
-| | +0x70 | oggetto per vista a 4 voci (solo settings+8 = 4/7; effetti di percorso [I]) | 0x108304 [V] |
-| R (renderer "Main") vista v | +0x398 -> +0x564 int[], +0x5e4 count | lista dei gruppi ptcl disegnati nella vista 3D v (append senza limite) | 0x6ef3b0 [V] |
-| layer 2D (0x1678 B) | +0x1080..+0x109c int[8] | gruppi ptcl del layer (-1 = libero) | 0x3c8b34 aggiunge, 0x3c8b1c azzera [V] |
-| RLM | +0x9c4 + slot*0x20 | indice del 2D Sub dello slot nella lista +0xb8/+0xc0 | 0x3caea0 [V] |
-| oggetto effetti a schermo (0x420 B, ctor 0x14e388) | +0x3a4 | indice del kart | 0x14e4c4 [V] |
-| | +0x10 + id*0x48 | emettitori: 0 Blur, 1 RocketStart, 2 WindLine, 3 Ink, 4 Ink_2D, 5 Water2a, 6 Water2b, 7 DigitalPin, 8 Water4, 9 Snow | 0x14e568.., tabella nomi 0x150020 [V] |
-| | +0x2e0.. +0x370 | risorse "ScreenInk", "ScreenInk_2D_Lv1..3", DigitalPin/Gre, Snow | 0x14e6a0.. [V] |
-| | emitterSet(+0x8)+0x120 -> +0xfa | gruppo ptcl = 0x1f + kart | 0x14e54c..0x14e558 [V] |
-| KartUnit | +0x48 | maschera "kart visibile nella vista v" (bit 0..3) | 0x16d570.., lettore 0x1427b4 [V] |
-| Vehicle | +0xa8 kart, **+0xac vista propria (-1 = nessuna)** | assegnata da 0x16fdb8..0x16ff30 | [V] |
+| sys+0x268 (getter 0x398898) | +0x148 u8[4][12] | kart k "near" in view v (12 B per view) | 0x108f80, 0x109244 [V] |
+| | +0x178 u8[4][12] | kart k is the kart of view v (on-screen effects) | 0x109408..0x109514 [V] |
+| | +0x88/+0x90 (16 B per kart) | list of the emitters of kart k (filled by 0x10850c with 0x1426b0) | 0x108528, 0x1085c4 [V] |
+| | +0x1a8 | number of karts (settings+0x180) | 0x108a64 [V] |
+| | +0x1b0 | number of active viewports (Scene vp+8 == 1) | 0x108388 [V] |
+| | +0x70 | per-view object with 4 entries (only settings+8 = 4/7; course effects [H]) | 0x108304 [V] |
+| R ("Main" renderer) view v | +0x398 -> +0x564 int[], +0x5e4 count | list of the ptcl groups drawn in 3D view v (append without limit) | 0x6ef3b0 [V] |
+| 2D layer (0x1678 B) | +0x1080..+0x109c int[8] | ptcl groups of the layer (-1 = free) | 0x3c8b34 adds, 0x3c8b1c clears [V] |
+| RLM | +0x9c4 + slot*0x20 | index of the slot's 2D Sub in the list +0xb8/+0xc0 | 0x3caea0 [V] |
+| on-screen effects object (0x420 B, ctor 0x14e388) | +0x3a4 | kart index | 0x14e4c4 [V] |
+| | +0x10 + id*0x48 | emitters: 0 Blur, 1 RocketStart, 2 WindLine, 3 Ink, 4 Ink_2D, 5 Water2a, 6 Water2b, 7 DigitalPin, 8 Water4, 9 Snow | 0x14e568.., name table 0x150020 [V] |
+| | +0x2e0.. +0x370 | resources "ScreenInk", "ScreenInk_2D_Lv1..3", DigitalPin/Gre, Snow | 0x14e6a0.. [V] |
+| | emitterSet(+0x8)+0x120 -> +0xfa | ptcl group = 0x1f + kart | 0x14e54c..0x14e558 [V] |
+| KartUnit | +0x48 | mask "kart visible in view v" (bit 0..3) | 0x16d570.., reader 0x1427b4 [V] |
+| Vehicle | +0xa8 kart, **+0xac own view (-1 = none)** | assigned by 0x16fdb8..0x16ff30 | [V] |
 
-API usate dal gioco (tutte [V]): 0x3ce528(rlm, gruppo, vista) = 0x6af940(R, gruppo, vista) senza clamp (vista < R+0xf0, altrimenti
-voce 0); 0x3ce558(rlm, vista) = svuota la lista della vista 3D; 0x3ce580(rlm, gruppo, slot) = 0x3c8b34(2D Sub dello slot, gruppo) con
-**clamp slot >= 4 -> 0**; 0x3ce668(rlm, slot) = 0x3c8b1c (svuota i gruppi del 2D Sub, stesso clamp).
+APIs used by the game (all [V]): 0x3ce528(rlm, group, view) = 0x6af940(R, group, view) without clamp (view < R+0xf0, otherwise
+entry 0); 0x3ce558(rlm, view) = empties the list of the 3D view; 0x3ce580(rlm, group, slot) = 0x3c8b34(2D Sub of the slot, group) with
+**clamp slot >= 4 -> 0**; 0x3ce668(rlm, slot) = 0x3c8b1c (empties the groups of the 2D Sub, same clamp).
 
-## 2. Bug A in dettaglio
-### 2.1 Disegno per vista (0x108a2c + 0x1093e4)
-- 0x108fb4..0x109170 (fine di 0x108a2c), per v = 0..3 srotolato: svuota la vista 3D v (0x3ce558), aggiunge i gruppi 0 e 5, svuota il
-  2D Sub v (0x3ce668) e gli aggiunge il gruppo 0x1e; poi gruppi 0x16+v (vista 3D) e 0x34+v (2D Sub) [V]. Poi per kart k: gruppo 10+k
-  nelle viste in cui k e' vicino (§0).
-- 0x1093e4: azzera +0x178..+0x1a7; per slot v < 4: vp = Scene+0xb0[v], vp attivo, kart = vp.kart, cima della pila del director per
-  vp di tipo 1 (0xc7a48, dir+0x1f8 + clamp4(vp)*0xd0, +0x80 count, +0x78 nodo, tipo +0xc == 1), e `!0x142378(kart)` (bit 2 di
-  [kart+0x48]+0x171) -> `flag[v][k] = 1`. Poi (0x109538..0x10960c) per ogni kart e ogni v con flag: 0x3ce528(rlm, 0x1f+k, v) e
+## 2. Bug A in detail
+### 2.1 Drawing per view (0x108a2c + 0x1093e4)
+- 0x108fb4..0x109170 (end of 0x108a2c), for v = 0..3 unrolled: empties 3D view v (0x3ce558), adds groups 0 and 5, empties 2D Sub v
+  (0x3ce668) and adds group 0x1e to it; then groups 0x16+v (3D view) and 0x34+v (2D Sub) [V]. Then for kart k: group 10+k
+  in the views where k is near (§0).
+- 0x1093e4: clears +0x178..+0x1a7; for slot v < 4: vp = Scene+0xb0[v], vp active, kart = vp.kart, top of the director stack for
+  vp of type 1 (0xc7a48, dir+0x1f8 + clamp4(vp)*0xd0, +0x80 count, +0x78 node, type +0xc == 1), and `!0x142378(kart)` (bit 2 of
+  [kart+0x48]+0x171) -> `flag[v][k] = 1`. Then (0x109538..0x10960c) for each kart and each v with flag: 0x3ce528(rlm, 0x1f+k, v) and
   0x3ce580(rlm, 0x1f+k, v) [V].
-- Le viste 3D 4..7 (layer 3D Sub4..7 della mod, collegati a R con 0x68d4f4 in RlmAttachHook) e i layer 2D Sub4..7 della mod non
-  ricevono mai ne' l'azzeramento ne' i gruppi [V: nessun riferimento nella mod a 0x3ce528/0x6af940/0x3c8b34].
+- The 3D views 4..7 (3D Sub4..7 layers of the mod, linked to R with 0x68d4f4 in RlmAttachHook) and the 2D Sub4..7 layers of the mod
+  never receive either the clearing or the groups [V: no reference in the mod to 0x3ce528/0x6af940/0x3c8b34].
 
-### 2.2 Posizionamento (0x14e7d4 per frame, 0x14fad8 al disegno)
-Cinque cicli "trova lo slot locale del mio kart" (slot 0..3 su Scene+0xb0, confronto con +0x3a4), tutti uguali [V]:
-| sito (`cmn` dopo il ciclo) | parola | registro slot | uso dello slot |
+### 2.2 Placement (0x14e7d4 per frame, 0x14fad8 at drawing)
+Five "find the local slot of my kart" loops (slot 0..3 on Scene+0xb0, comparison with +0x3a4), all equal [V]:
+| site (`cmn` after the loop) | word | slot register | use of the slot |
 |---|---|---|---|
-| 0x14ecc4 | 0x310006bf | w21 | 0x108968(sys+0x268, slot) sui percorsi 0x25/0x78, poi ScreenWindLine (+0xa0) [V] |
-| 0x14f000 | 0x3100079f | w28 | solo trigger di +0x250 (ScreenWater4) [V] |
-| 0x14f094 | 0x310006df | w22 | `layerSystem[slot+2]` a 0x14f0b0 (camera della vista, percorso con +0x234 == 0xd) [V] |
-| 0x14f534 | 0x310006ff | w23 | crea ScreenSnow (+0x298) sul percorso 0x65 [V] |
-| 0x14fcdc | 0x310006ff | w23 | **0x14fc28**: `layerSystem[slot+2]` a 0x14fcf8, matrice davanti alla camera -> emitterSet+0xc0..+0xe0, +0x180 |= 8 [V] |
+| 0x14ecc4 | 0x310006bf | w21 | 0x108968(sys+0x268, slot) on paths 0x25/0x78, then ScreenWindLine (+0xa0) [V] |
+| 0x14f000 | 0x3100079f | w28 | only trigger of +0x250 (ScreenWater4) [V] |
+| 0x14f094 | 0x310006df | w22 | `layerSystem[slot+2]` at 0x14f0b0 (camera of the view, path with +0x234 == 0xd) [V] |
+| 0x14f534 | 0x310006ff | w23 | creates ScreenSnow (+0x298) on path 0x65 [V] |
+| 0x14fcdc | 0x310006ff | w23 | **0x14fc28**: `layerSystem[slot+2]` at 0x14fcf8, matrix in front of the camera -> emitterSet+0xc0..+0xe0, +0x180 |= 8 [V] |
 
-`layerSystem[slot+2]` = 3D Sub slot (slot 2..5). Per i 3D Sub4..7 della mod gli slot del layerSystem sono 14..17 (proto::FirstSlot),
-quindi lo slot locale 4+j deve diventare l'indice 14+j, non 6+j (che e' 2D Sub0).
+`layerSystem[slot+2]` = 3D Sub slot (slot 2..5). For the 3D Sub4..7 of the mod the layerSystem slots are 14..17 (proto::FirstSlot),
+so the local slot 4+j must become index 14+j, not 6+j (which is 2D Sub0).
 
-## 3. Correzioni proposte per A (flusso originale con N = 8)
-| # | sito | parola originale | tipo | cosa fa | rischio |
+## 3. Proposed fixes for A (original flow with N = 8)
+| # | site | original word | type | what it does | risk |
 |---|---|---|---|---|---|
-| A1 | 0x14ecc4, 0x14f000, 0x14f094, 0x14f534, 0x14fcdc | vedi tabella §2.2 | inline (prima del `cmn`) | se il registro slot == -1, `view8::split` e `[x19+0x3a4] == kartOf[4+j]` (j < nLocal-4) -> slot = 4+j. Gli hook stanno prima di un `cmn`, niente flag in gioco | basso; x19 = oggetto effetti in tutti e 5 i siti [V] |
-| A2 | 0x14f0b4, 0x14fcfc | 0x8b29cd0b (`add x11,x8,w9,sxtw #3`) | inline | w9 = slot+2: se w9 >= 6 (slot >= 4) -> w9 = 14 + (slot-4) (3D Sub4..7). Il `cmp w10,w9` successivo resta valido (capacita' 32) | basso |
-| A3 | 0x108968 dal sito 0x14ecfc | – | nessuna (o inline 0x14ecfc) | con slot >= 4 la tabella a 4 voci di sys+0x268+0x70 ricade sulla voce 0 (P1): solo percorsi 0x25/0x78 e solo se l'oggetto esiste | da decidere; [I] effetto minimo |
-| A4 | 0x1093e4 | 0xd101c3ff (`sub sp,sp,#0x70`) | trampolino, dopo Orig | per j < Used(): (a) come 0x108fd4..0x1090ec per la vista 4+j: 0x3ce558(rlm, 4+j); 0x3ce528(rlm, 0, 4+j); 0x3ce528(rlm, 5, 4+j); 0x3c8b1c(layer2d[j]); 0x3c8b34(layer2d[j], 0x1e); (b) come 0x109434..0x109514 + 0x109538..: k = kartOf[4+j]; se il viewport extra e' attivo, k >= 0 e `!0x142378(obj kart k)` -> 0x3ce528(rlm, 0x1f+k, 4+j) e 0x3c8b34(layer2d[j], 0x1f+k). rlm = [0x3c46d4()+0x420] | medio: l'indice di vista R dei 3D Sub4..7 deve essere 4+j (log "proto: collega ... -> indice"); la condizione del director (camera di tipo kart) non esiste per le celle extra: equivalente proposto = cella che mostra KartCam (non intro/RelCam) [I] |
-- Gruppi per vista 0x16+v / 0x34+v: per v = 4..7 il gioco non ha id (0x16..0x19 e 0x34..0x37 sono 4). Usati dal Lakitu (0x10f16c
-  `add w9,w20,#0x16`) e da 0x1307a8 [V]; per le celle 5-8 servirebbero id liberi (0x1a..0x1d sono liberi tra 0x16..0x19 e 0x1e) [I]:
-  fuori dallo scopo dell'inchiostro, da decidere insieme agli effetti del kart.
-- L'azzeramento (A4 a) e' obbligatorio: 0x6ef3b0 aggiunge alla lista della vista senza controllo di capienza [V].
-- Verifica: Calamaro con P5 colpito in 5P e 6P -> inchiostro 3D e macchie 2D nella cella 5; nessuna macchia nelle altre celle; 1P-4P
-  invariati (gli hook non fanno nulla senza split).
+| A1 | 0x14ecc4, 0x14f000, 0x14f094, 0x14f534, 0x14fcdc | see table §2.2 | inline (before the `cmn`) | if the slot register == -1, `view8::split` and `[x19+0x3a4] == kartOf[4+j]` (j < nLocal-4) -> slot = 4+j. The hooks sit before a `cmn`, no flag in play | low; x19 = effects object in all 5 sites [V] |
+| A2 | 0x14f0b4, 0x14fcfc | 0x8b29cd0b (`add x11,x8,w9,sxtw #3`) | inline | w9 = slot+2: if w9 >= 6 (slot >= 4) -> w9 = 14 + (slot-4) (3D Sub4..7). The following `cmp w10,w9` remains valid (capacity 32) | low |
+| A3 | 0x108968 from site 0x14ecfc | – | none (or inline 0x14ecfc) | with slot >= 4 the 4-entry table of sys+0x268+0x70 falls back on entry 0 (P1): only paths 0x25/0x78 and only if the object exists | to be decided; [H] minimal effect |
+| A4 | 0x1093e4 | 0xd101c3ff (`sub sp,sp,#0x70`) | trampoline, after Orig | for j < Used(): (a) as 0x108fd4..0x1090ec for view 4+j: 0x3ce558(rlm, 4+j); 0x3ce528(rlm, 0, 4+j); 0x3ce528(rlm, 5, 4+j); 0x3c8b1c(layer2d[j]); 0x3c8b34(layer2d[j], 0x1e); (b) as 0x109434..0x109514 + 0x109538..: k = kartOf[4+j]; if the extra viewport is active, k >= 0 and `!0x142378(obj kart k)` -> 0x3ce528(rlm, 0x1f+k, 4+j) and 0x3c8b34(layer2d[j], 0x1f+k). rlm = [0x3c46d4()+0x420] | medium: the R view index of the 3D Sub4..7 must be 4+j (log "proto: collega ... -> indice"); the director condition (kart-type camera) does not exist for the extra cells: proposed equivalent = cell showing KartCam (not intro/RelCam) [H] |
+- Groups per view 0x16+v / 0x34+v: for v = 4..7 the game has no ids (0x16..0x19 and 0x34..0x37 are 4). Used by the Lakitu (0x10f16c
+  `add w9,w20,#0x16`) and by 0x1307a8 [V]; for cells 5-8 free ids would be needed (0x1a..0x1d are free between 0x16..0x19 and 0x1e) [H]:
+  outside the scope of the ink, to be decided together with the kart effects.
+- The clearing (A4 a) is mandatory: 0x6ef3b0 appends to the view list without a capacity check [V].
+- Verification: Blooper with P5 hit in 5P and 6P -> 3D ink and 2D stains in cell 5; no stain in the other cells; 1P-4P
+  unchanged (the hooks do nothing without split).
 
-## 4. Bug B: kart di P5/P6 invisibile
-### 4.1 Visibilita' per vista del kart [V]
-- 0x16d500(KartUnit, a, b, c) e' chiamata da 0x16cd14 (calc del KartUnit) a 0x16ce00 / 0x16ce4c e da 0x16cfc0. w23 = Vehicle+0xac.
-  Per v = 0..3 srotolato: 0x173020(Vehicle, vis, v) (bit v nelle maschere u16 dei modelli: 0x121b0c, 0x141330, 0x116d68),
-  0xe0c14(pilota, vis, ..., v) e KartUnit+0x48 bit v. Tre rami:
-  - a = 1: visibile in tutte le viste 0..3 (chiamata unica quando Vehicle+0x1cc & 0x400001 == 0, flag KartUnit+0x46);
-  - a = 0, c = 1: nascosto in tutte le viste 0..3;
-  - a = 0, c = 0: **visibile solo nella vista propria (v == Vehicle+0xac)**.
-  Con Vehicle+0x1cc bit 0 la scelta usa +0x1f0 (< 1.0 -> visibile ovunque) e +0xe9: comportamento tipo Boo (sparisce per gli altri dopo
-  la dissolvenza) [I]; il bit 0x400000 porta sempre a a = 0 [V], significato [I].
-- Le viste 4..7 non vengono mai toccate: restano allo stato di creazione (ModelCreateHook: modelli a 8 viste, visibili ovunque in
-  gara) [V]. Vehicle+0xac di P5..P8 = -1 [V], quindi nel ramo "solo vista propria" il kart di P5 e' nascosto in 0..3 (corretto) e resta
-  visibile in tutte le celle 5-8 (anche a P6..P8: errore, ma non invisibilita').
-- Conclusione: questo meccanismo da solo spiega "P5 visibile quando non dovrebbe" nelle celle 5-8 e "P5..P8 non nascosti/semitrasparenti
-  nella propria cella", non un kart che sparisce. [I]
+## 4. Bug B: invisible kart of P5/P6
+### 4.1 Per-view visibility of the kart [V]
+- 0x16d500(KartUnit, a, b, c) is called from 0x16cd14 (calc of the KartUnit) at 0x16ce00 / 0x16ce4c and from 0x16cfc0. w23 = Vehicle+0xac.
+  For v = 0..3 unrolled: 0x173020(Vehicle, vis, v) (bit v in the u16 masks of the models: 0x121b0c, 0x141330, 0x116d68),
+  0xe0c14(driver, vis, ..., v) and KartUnit+0x48 bit v. Three branches:
+  - a = 1: visible in all the views 0..3 (single call when Vehicle+0x1cc & 0x400001 == 0, flag KartUnit+0x46);
+  - a = 0, c = 1: hidden in all the views 0..3;
+  - a = 0, c = 0: **visible only in the own view (v == Vehicle+0xac)**.
+  With Vehicle+0x1cc bit 0 the choice uses +0x1f0 (< 1.0 -> visible everywhere) and +0xe9: Boo-like behaviour (disappears for the others after
+  the fade) [H]; bit 0x400000 always leads to a = 0 [V], meaning [H].
+- The views 4..7 are never touched: they stay in the creation state (ModelCreateHook: models with 8 views, visible everywhere in
+  race) [V]. Vehicle+0xac of P5..P8 = -1 [V], so in the "own view only" branch the kart of P5 is hidden in 0..3 (correct) and stays
+  visible in all the cells 5-8 (also for P6..P8: error, but not invisibility).
+- Conclusion: this mechanism alone explains "P5 visible when it should not be" in cells 5-8 and "P5..P8 not hidden/semi-transparent
+  in their own cell", not a kart that disappears. [H]
 
-### 4.2 Altri sospetti controllati
-| sospetto | esito |
+### 4.2 Other suspects checked
+| suspect | outcome |
 |---|---|
-| 0xcdd18 sfera della camera (0x19d3e8 -> 0x19c180 -> 0x690ccc/0x690d2c) | unici chiamanti: controller di camera (0xcdd5c, 0xcdefc, 0xcdf94, 0xce3f4) [V]; P5..P8 non hanno controller; il controller 4 e' gia' rimappato. Escluso, salvo con 5/7 locali (vista dello spettatore). |
-| maschere intere 0x68fb7c(model, mask) | nel kart solo i modelli moneta di battaglia (+0x430 "BattleCoin", +0x438 moneta oggetto) con mask da Vehicle+0xac (0x11ea08, 0x121b18) [V]; non toccano il kart. |
-| gruppo ptcl 10+k / bit 0x40 | sono effetti particellari, non il modello del kart [V]. |
-| Vehicle+0xac = -1 | 908 letture di `+0xac` nel main (non tutte di Vehicle); le letture del kart non sono state censite [I]. |
+| 0xcdd18 camera sphere (0x19d3e8 -> 0x19c180 -> 0x690ccc/0x690d2c) | only callers: camera controller (0xcdd5c, 0xcdefc, 0xcdf94, 0xce3f4) [V]; P5..P8 have no controller; controller 4 is already remapped. Excluded, except with 5/7 locals (spectator view). |
+| whole masks 0x68fb7c(model, mask) | in the kart only the battle coin models (+0x430 "BattleCoin", +0x438 item coin) with mask from Vehicle+0xac (0x11ea08, 0x121b18) [V]; they do not touch the kart. |
+| ptcl group 10+k / bit 0x40 | they are particle effects, not the kart model [V]. |
+| Vehicle+0xac = -1 | 908 reads of `+0xac` in the main (not all of Vehicle); the reads of the kart have not been surveyed [H]. |
 
-### 4.3 Proposta per B (prima di qualsiasi patch)
-1. Prova su console o in Eden con 5P: annotare **in quali celle** sparisce P5 e con quale oggetto (Calamaro lanciato da P5, colpito,
-   Pallottolo Bill, Boo).
-2. Log diagnostico (build MK8DX_LOG=1) nel calc 0x16cd14 per i kart di P5..P8: Vehicle+0x1cc, +0xac, +0x1f0, +0xe9, KartUnit+0x48,
-   argomenti di 0x16d500. Se l'invisibilita' coincide con a = 0 / c = 1 la causa e' qui.
-3. Correzione "N = 8" candidata [I]: (a) estendere l'assegnazione di Vehicle+0xac (ciclo 0x16fdb8..0x16ff30, primo word 0x941cf42a
-   `bl 0x8ace60` a 0x16fdb8; fine a 0x16ff34) con un inline a 0x16ff34 (`ldr s0,[x19,#0xf4]`) che, con `Vehicle+0xd0` e +0xac == -1,
-   scrive 4+j se `Vehicle+0xa8 == kartOf[4+j]`; (b) trampolino su 0x16d500 (prima parola 0xa9bc5ff8) che dopo Orig ripete i tre
-   rami per v = 4..Used()+3 con 0x173020/0xe0c14 e KartUnit+0x48 bit 4..7. Rischio alto per (a): i lettori di Vehicle+0xac che
-   indicizzano array a 4 voci vanno censiti prima (clamp a 0 = P1, o letture fuori array).
+### 4.3 Proposal for B (before any patch)
+1. Test on console or in Eden with 5P: note **in which cells** P5 disappears and with which item (Blooper thrown by P5, hit,
+   Bullet Bill, Boo).
+2. Diagnostic log (build MK8DX_LOG=1) in the calc 0x16cd14 for the karts of P5..P8: Vehicle+0x1cc, +0xac, +0x1f0, +0xe9, KartUnit+0x48,
+   arguments of 0x16d500. If the invisibility coincides with a = 0 / c = 1 the cause is here.
+3. Candidate "N = 8" fix [H]: (a) extend the assignment of Vehicle+0xac (loop 0x16fdb8..0x16ff30, first word 0x941cf42a
+   `bl 0x8ace60` at 0x16fdb8; end at 0x16ff34) with an inline at 0x16ff34 (`ldr s0,[x19,#0xf4]`) that, with `Vehicle+0xd0` and +0xac == -1,
+   writes 4+j if `Vehicle+0xa8 == kartOf[4+j]`; (b) trampoline on 0x16d500 (first word 0xa9bc5ff8) that after Orig repeats the three
+   branches for v = 4..Used()+3 with 0x173020/0xe0c14 and KartUnit+0x48 bits 4..7. High risk for (a): the readers of Vehicle+0xac that
+   index 4-entry arrays must be surveyed first (clamp to 0 = P1, or reads outside the array).
 
-## 5. Riepilogo dei siti
-| sito | parola | funzione | stato |
+## 5. Summary of the sites
+| site | word | function | state |
 |---|---|---|---|
-| 0x1088c8 | 0xf9403808 | flag per vista (sys+0x268)+0x70, 4 voci, solo da 0xcec5c | ScreenFxFlagHook corretto, non legato all'inchiostro [V] |
-| 0x108c5c | 0xf100137f `cmp x27,#4` | 0x108a2c: kart vicini per vista, gruppi 10+k, bit 0x40 | da estendere per gli effetti del kart (altro agente) |
-| 0x109520 | 0xf10012df `cmp x22,#4` | 0x1093e4: kart proprio per vista, gruppi 0x1f+k | A4 |
-| 0x14ecc4 / 0x14f000 / 0x14f094 / 0x14f534 / 0x14fcdc | §2.2 | ricerca slot proprio 0..3 | A1 |
+| 0x1088c8 | 0xf9403808 | per-view flag (sys+0x268)+0x70, 4 entries, only from 0xcec5c | ScreenFxFlagHook correct, not tied to the ink [V] |
+| 0x108c5c | 0xf100137f `cmp x27,#4` | 0x108a2c: near karts per view, groups 10+k, bit 0x40 | to be extended for the kart effects (other agent) |
+| 0x109520 | 0xf10012df `cmp x22,#4` | 0x1093e4: own kart per view, groups 0x1f+k | A4 |
+| 0x14ecc4 / 0x14f000 / 0x14f094 / 0x14f534 / 0x14fcdc | §2.2 | search of the own slot 0..3 | A1 |
 | 0x14f0b4 / 0x14fcfc | 0x8b29cd0b | `layerSystem[slot+2]` | A2 |
-| 0x16fdb8..0x16ff30 | 0x941cf42a (inizio) | Vehicle+0xac su Scene+0xb0[0..3] | B, dopo la prova |
-| 0x16d500 | 0xa9bc5ff8 | visibilita' del kart per le viste 0..3 | B, dopo la prova |
+| 0x16fdb8..0x16ff30 | 0x941cf42a (start) | Vehicle+0xac on Scene+0xb0[0..3] | B, after the test |
+| 0x16d500 | 0xa9bc5ff8 | visibility of the kart for the views 0..3 | B, after the test |

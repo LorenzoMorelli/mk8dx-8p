@@ -1,139 +1,139 @@
-# Step 9 – Effetti del kart di P5-P8 (derapata, scia, fuoco del Pallottolo Bill)
+# Step 9 – Kart effects of P5-P8 (drift, slipstream, Bullet Bill fire)
 
-Analisi statica del main 4.0.1 (offset = main decompresso; IPS = offset + 0x100). Nessuna modifica al codice.
-Bug (console, gare a 5 e 6): per i kart di P5/P6 mancano scintille/miniturbo della derapata, le linee della scia e il fuoco del
-Pallottolo Bill; P1-P4 normali. Parole originali lette da `main.bin`.
+Static analysis of the 4.0.1 main (offset = decompressed main; IPS = offset + 0x100). No code changes.
+Bug (console, 5- and 6-player races): the karts of P5/P6 lack drift sparks/mini-turbo, slipstream lines and the Bullet Bill fire;
+P1-P4 normal. Original words read from `main.bin`.
 
-## 0. Risposta breve
-Gli effetti del kart passano per tre limiti a 4, tutti nel sistema effetti (ELink + nn::vfx), nessuno nel kart:
+## 0. Short answer
+The kart effects go through three limits at 4, all in the effects system (ELink + nn::vfx), none in the kart:
 
-| # | limite | dove | conseguenza con 5-8 locali |
+| # | limit | where | consequence with 5-8 locals |
 |---|---|---|---|
-| L1 | indice di vista del proprietario dell'effetto (`user+0x224`) assegnato solo per gli slot locali 0..3 | 0x126308, 4 blocchi srotolati su Scene+0xb0..+0xbc | i kart di P5-P8 restano a -1 = "kart CPU" |
-| L2 | maschera di vista degli emettitori "solo vista propria"/"tranne vista propria" da tabelle a 5 voci (-1..3), maschere a 4 bit | 0x104a40 (`cmp w9,#4` 0x104adc, `cmp w8,#4` 0x104af4) | P5-P8: gli emettitori "solo vista propria" hanno maschera 0 (mai disegnati); per P1-P4 gli emettitori "per le altre viste" non hanno i bit 4..7 |
-| L3 | gruppi di effetti abilitati per vista del renderer "Main" solo per le viste 0..3 (gruppi kart 0xa+k, per vista 0x16+i, 2D 0x34+i / 0x1e / 0x1f+k) e visibilita' per vista `[4][12]` | 0x108a2c (ciclo `cmp x27,#4` 0x108c5c + sequenze srotolate 0x108fd4-0x10916c e 0x109244-0x1092c0), 0x1093e4 (`cmp x22,#4` 0x109520, srotolato 0x109550-0x1095fc) | nelle viste 4..7 del renderer e' acceso solo il gruppo 0 (0x10563c al cambio scena): nessun effetto dei kart (di nessun kart) nelle celle 5-8; in piu' gli effetti di un kart non visto da nessuna vista 0..3 vengono marcati nascosti (bit 0x40) |
+| L1 | view index of the effect owner (`user+0x224`) assigned only for local slots 0..3 | 0x126308, 4 unrolled blocks on Scene+0xb0..+0xbc | the karts of P5-P8 stay at -1 = "CPU kart" |
+| L2 | view mask of the "own view only"/"except own view" emitters from 5-entry tables (-1..3), 4-bit masks | 0x104a40 (`cmp w9,#4` 0x104adc, `cmp w8,#4` 0x104af4) | P5-P8: the "own view only" emitters have mask 0 (never drawn); for P1-P4 the "for the other views" emitters lack bits 4..7 |
+| L3 | effect groups enabled per view of the "Main" renderer only for views 0..3 (kart groups 0xa+k, per view 0x16+i, 2D 0x34+i / 0x1e / 0x1f+k) and per-view visibility `[4][12]` | 0x108a2c (loop `cmp x27,#4` 0x108c5c + unrolled sequences 0x108fd4-0x10916c and 0x109244-0x1092c0), 0x1093e4 (`cmp x22,#4` 0x109520, unrolled 0x109550-0x1095fc) | in views 4..7 of the renderer only group 0 is on (0x10563c at scene change): no kart effect (of any kart) in cells 5-8; moreover the effects of a kart not seen by any view 0..3 are marked hidden (bit 0x40) |
 
-Causa piu' probabile dei 3 bug [IPOTESI forte, meccanismo VERIFICATO]: L3 (nessun gruppo kart nelle celle 5-8) piu' L1/L2 (gli emettitori
-"solo vista propria" del kart di P5/P6 hanno maschera 0 ovunque, e i suoi effetti vengono nascosti quando nessuna camera P1-P4 lo vede).
-Previsione verificabile: nelle celle 5-8 mancano anche le scintille degli ALTRI kart (P1, CPU) e il fumo/polvere a gruppo kart; nelle
-celle 1-4 il kart di P5 mostra solo le varianti "per le altre viste" e solo quando e' vicino/inquadrato da una delle camere 1-4.
+Most likely cause of the 3 bugs [strong HYPOTHESIS, mechanism VERIFIED]: L3 (no kart group in cells 5-8) plus L1/L2 (the "own view only"
+emitters of P5/P6's kart have mask 0 everywhere, and its effects are hidden when no P1-P4 camera sees it).
+Verifiable prediction: in cells 5-8 the sparks of the OTHER karts (P1, CPU) and the kart-group smoke/dust are also missing; in
+cells 1-4 P5's kart shows only the "for the other views" variants and only when it is close to/framed by one of cameras 1-4.
 
-I gruppi per le viste 4..7 **non esistono come oggetti da creare**: un gruppo e' solo un id 0..63 (`cmp w1,#0x3f` a 0x6ef3c4) assegnato
-all'emettitore e abilitato in una lista per vista del renderer. Gli id 0x1a..0x1d (3D, = 0x16+4..7) e 0x38..0x3b (2D, = 0x34+4..7)
-risultano liberi [IPOTESI forte: nessuno scrittore di `+0xfa` con questi valori tra i 34 siti `strb …,#0xfa`].
+The groups for views 4..7 **do not exist as objects to create**: a group is just an id 0..63 (`cmp w1,#0x3f` at 0x6ef3c4) assigned to the
+emitter and enabled in a per-view list of the renderer. The ids 0x1a..0x1d (3D, = 0x16+4..7) and 0x38..0x3b (2D, = 0x34+4..7)
+appear to be free [strong HYPOTHESIS: no writer of `+0xfa` with these values among the 34 `strb …,#0xfa` sites].
 
-## 1. Catena degli effetti del kart [VERIFICATO salvo dove indicato]
+## 1. Kart effects chain [VERIFIED except where indicated]
 
-### 1.1 Oggetti
-| oggetto | ctor / sito | campi usati |
+### 1.1 Objects
+| object | ctor / site | fields used |
 |---|---|---|
-| "user" ELink (0x278 B) | ctor 0x8ca144 | `+0x120` ptr all'handle; **`+0x224` indice di vista del proprietario, -1 nel ctor (0x8ca230 `str w8,[x19,#0x224]`, w8 = -1)** |
-| handle (classe 0x77ff54, vtable `[0x130e430]`) | 0x77ff54 | `+0xd0` bit 0x40 = nascosto; `+0xf8` u16 maschera viste (default 0xffff, 0x77ff88); `+0xfa` u8 **gruppo** (default 0, getter 0x780d6c) |
-| parti per kart: `+0x8` kart (kart `+0xa8` = indice 0..11, `+0xd0` = kart umano), `+0x18` user | KartKiller 0x1264b4 (stringhe "KartKiller", "KillerSmoke", "KillerVernier"), KartWing/WindLine 0x1269ec ("WindLine0%d"), KartFloor 0x126d88, parte grande 0x128e28 (BackFire, DriftSmoke2, Spin…), Drift 0x1664b0, Battle 0x132994/0x132dfc | create da 0x125bf8.. (aggregato per kart, ottenuto con 0x1426a0(unit)) |
-| direttore effetti di gara (sys+0x268) | ctor 0x108234 | `+0x88+k*0x10` lista user del kart k; `+0x148` byte `[4][12]` visibilita' kart per vista; `+0x178` `[4][12]` effetti "vista propria"; `+0x1a8` numero kart; `+0x1bc` modo qualita' (0x108388: = modo split 0/1/2, 3 con flag 2P) |
-| renderer "Main" R = `[0x3c46d4()+0x298]` | 0x6a8f10 | `+0xf0` viste (8 con la mod), `+0xf8` viste 0x3e0 B; vista `+0x398` = disegnatore effetti (ctor 0x6eedfc chiamato da 0x6bc9d8 con l'indice della vista → `+0x154`) con **lista gruppi `+0x564` (32 x s32), conteggio `+0x5e4`** |
-| layer 2D (0x1678 B) | 0x3c8734 | `+0x1080..+0x109c` 8 gruppi effetto 2D (-1 = libero): 0x3c8b1c azzera, 0x3c8b34 aggiunge |
+| ELink "user" (0x278 B) | ctor 0x8ca144 | `+0x120` ptr to the handle; **`+0x224` view index of the owner, -1 in the ctor (0x8ca230 `str w8,[x19,#0x224]`, w8 = -1)** |
+| handle (class 0x77ff54, vtable `[0x130e430]`) | 0x77ff54 | `+0xd0` bit 0x40 = hidden; `+0xf8` u16 view mask (default 0xffff, 0x77ff88); `+0xfa` u8 **group** (default 0, getter 0x780d6c) |
+| per-kart parts: `+0x8` kart (kart `+0xa8` = index 0..11, `+0xd0` = human kart), `+0x18` user | KartKiller 0x1264b4 (strings "KartKiller", "KillerSmoke", "KillerVernier"), KartWing/WindLine 0x1269ec ("WindLine0%d"), KartFloor 0x126d88, big part 0x128e28 (BackFire, DriftSmoke2, Spin…), Drift 0x1664b0, Battle 0x132994/0x132dfc | created from 0x125bf8.. (aggregate per kart, obtained with 0x1426a0(unit)) |
+| race effects director (sys+0x268) | ctor 0x108234 | `+0x88+k*0x10` user list of kart k; `+0x148` byte `[4][12]` kart visibility per view; `+0x178` `[4][12]` "own view" effects; `+0x1a8` number of karts; `+0x1bc` quality mode (0x108388: = split mode 0/1/2, 3 with 2P flag) |
+| "Main" renderer R = `[0x3c46d4()+0x298]` | 0x6a8f10 | `+0xf0` views (8 with the mod), `+0xf8` views 0x3e0 B; view `+0x398` = effects drawer (ctor 0x6eedfc called from 0x6bc9d8 with the view index → `+0x154`) with **group list `+0x564` (32 x s32), count `+0x5e4`** |
+| 2D layer (0x1678 B) | 0x3c8734 | `+0x1080..+0x109c` 8 2D effect groups (-1 = free): 0x3c8b1c clears, 0x3c8b34 adds |
 
-### 1.2 Creazione: gruppo e indice di vista
-- Ogni parte crea il suo user (0x8ca144), poi chiama **0x126308(parte, user)**: per lo slot locale i = 0..3 (srotolato:
-  Scene+0xb0/+0xb4/+0xb8/+0xbc → viewport, clamp `cmp #5`, attivo `(+0x40|2)==3`) se `viewport.kart (+0x4c) == kart+0xa8` e
-  `user+0x224 < 0` → `user+0x224 = i` (0x126378, 0x1263dc, 0x126440, 0x1264a4). Chiamanti: 0x12657c (Killer), 0x126b70 (WindLine),
+### 1.2 Creation: group and view index
+- Each part creates its user (0x8ca144), then calls **0x126308(part, user)**: for local slot i = 0..3 (unrolled:
+  Scene+0xb0/+0xb4/+0xb8/+0xbc → viewport, clamp `cmp #5`, active `(+0x40|2)==3`) if `viewport.kart (+0x4c) == kart+0xa8` and
+  `user+0x224 < 0` → `user+0x224 = i` (0x126378, 0x1263dc, 0x126440, 0x1264a4). Callers: 0x12657c (Killer), 0x126b70 (WindLine),
   0x1270bc (Floor), 0x1293f4, 0x132994, 0x132dfc, 0x166cdc (Drift).
-- Gruppo: kart → `0xa + kart` (0x126b90 WindLine, 0x166d14 Drift, 0x12f8d4, 0x1307d4…; gruppi 0x0a..0x15); KartKiller usa il gruppo 0
+- Group: kart → `0xa + kart` (0x126b90 WindLine, 0x166d14 Drift, 0x12f8d4, 0x1307d4…; groups 0x0a..0x15); KartKiller uses group 0
   (0x126588 `strb wzr,[x8,#0xfa]`).
-- Gruppo "solo vista propria": 0x13069c (da 0x12cdd4, vtable 0x11ba058) con `+0x1bc != 0` (2P/4P, quindi anche la gara della mod)
-  e kart umano: `+0xfa = 0x16 + user+0x224` (0x1307a4), emette, poi rimette `0xa+kart`. 0x125abc e 0x1331f4 fanno lo stesso solo con
-  `+0x1bc == 3`. **Con `+0x224 = -1` (P5-P8) il gruppo diventa 0x15 = gruppo del kart 11.** [IPOTESI: 0x13069c e' l'effetto della scia]
-- Gruppo "vista propria" alta velocita': 0x12f8ac `+0xfa = 0x1f + kart` (se `+0xce8 > 30`), 0x14e558 `0x1f + …`.
+- "Own view only" group: 0x13069c (from 0x12cdd4, vtable 0x11ba058) with `+0x1bc != 0` (2P/4P, hence also the mod's race)
+  and human kart: `+0xfa = 0x16 + user+0x224` (0x1307a4), emits, then puts back `0xa+kart`. 0x125abc and 0x1331f4 do the same only with
+  `+0x1bc == 3`. **With `+0x224 = -1` (P5-P8) the group becomes 0x15 = group of kart 11.** [HYPOTHESIS: 0x13069c is the slipstream effect]
+- High-speed "own view" group: 0x12f8ac `+0xfa = 0x1f + kart` (if `+0xce8 > 30`), 0x14e558 `0x1f + …`.
 
-### 1.3 Maschera di vista dell'emettitore (L2)
-0x104a40 (callback ELink, vtable 0x11b92b8) per ogni emettitore del set: flag della risorsa `[[em+0x1e0]+0x318]`:
-- bit0 ("solo vista propria"): `em+0x3c = tab_A[idx+1]` con tab_A 0xf23820 = {0, 1, 2, 4, 8}; idx+1 > 4 → 0 (0x104b04);
-- bit1 ("tranne la vista propria"): `em+0x3c = tab_B[idx+1]` con tab_B 0xf23840 = {-1, 14, 13, 11, 7}; idx+1 > 4 → -1;
-- scrittura unica a 0x104b08 `str w8,[x0,#0x3c]` (`b9003c08`). Le tabelle sono lette solo qui (xref).
-- Il disegnatore della vista mette nel contesto di disegno `1 << view+0x154` (0x6f1ba8) [VERIFICATO]; che nn::vfx confronti questo bit con
-  `em+0x3c` e' [IPOTESI forte] (stessa semantica delle tabelle).
+### 1.3 Emitter view mask (L2)
+0x104a40 (ELink callback, vtable 0x11b92b8) for each emitter of the set: resource flag `[[em+0x1e0]+0x318]`:
+- bit0 ("own view only"): `em+0x3c = tab_A[idx+1]` with tab_A 0xf23820 = {0, 1, 2, 4, 8}; idx+1 > 4 → 0 (0x104b04);
+- bit1 ("except the own view"): `em+0x3c = tab_B[idx+1]` with tab_B 0xf23840 = {-1, 14, 13, 11, 7}; idx+1 > 4 → -1;
+- single write at 0x104b08 `str w8,[x0,#0x3c]` (`b9003c08`). The tables are read only here (xref).
+- The view drawer puts `1 << view+0x154` in the draw context (0x6f1ba8) [VERIFIED]; that nn::vfx compares this bit with
+  `em+0x3c` is a [strong HYPOTHESIS] (same semantics as the tables).
 
-### 1.4 Gruppi abilitati per vista (L3)
-0x108a2c(dir) (per frame da 0x108484, anche 0x10815c), poi 0x1093e4(dir):
-1. Ciclo `x27 = 0..3` (`cmp x27,#4` 0x108c5c): slot locale → viewport (Scene+0xb0), kart proprio `x24`, camera del layer 3D
-   `ls->[0x48][x27+2]` (`add x8,x27,#2` 0x108b94) +0x68/+0x70, frustum 0x67702c, poi per ogni kart k < `dir+0x1a8`: flag = attivo
-   (0x1426a0(unit)+0x40) && `0x1427b4(unit) & (1<<x27)` && (k == proprio || (0x109630 frustum, raggio 10.0) && distanza < 1000.0
-   (costante 0xed5a2c)); si tengono al massimo `limite` kart non propri, i piu' vicini (limite: modo 2 → 1, modo 1 → 1 o 2, modo 0 → 3 o 1).
-   Risultato in `dir+0x148 + x27*0xc + k`.
-2. Sequenza srotolata 0x108fd4-0x10916c: per le viste R 0..3 `0x3ce558` (svuota la lista: 0x6af9f8), gruppi 0 e 5 (0x3ce528 →
-   0x6af940(R, gruppo, vista)), 2D: 0x3ce668 (svuota) e 0x3ce580(0x1e); poi `0x16+i` in 3D e `0x34+i` in 2D per i = 0..3.
-3. Per kart k (0x109240): `0xa+k` nella vista i se `dir+0x148+i*0xc+k` (srotolato: +0x148, +0x154, +0x160, +0x16c). Se in nessuna vista
-   (w26 = 0): bit 0x40 (nascosto) su tutti gli user della lista `dir+0x88+k*0x10` e 0x125ffc/0x126058(aggregato, 1); altrimenti bit 0x40
-   tolto e (…, 0).
-4. 0x1093e4: per i = 0..3 (`cmp x22,#4`), se la pila del director della vista (0xc7a48()+0x1f8, stride 0xd0, `cmp w27,#4` clamp) ha in
-   cima un nodo tipo 1 e `0x142378(unit)` e' falso → `dir+0x178+i*0xc+kart = 1`; poi gruppo `0x1f+k` in 3D e 2D della vista i.
-- 0x3ce528(_, g, v) usa direttamente R e l'indice v (clamp sulla vista 0 se `v >= R+0xf0`): **funziona per v = 4..7 con R a 8 viste**.
-  0x3ce580/0x3ce668 passano dal layer 2D `rlm->slot[v].+8` con clamp `cmp #4` → 0: per le viste 4..7 vanno usati i layer 2D della mod.
-- Unici scrittori delle liste: 0x6af940 da 0x3ce528, 0x10563c (al cambio scena 0x3c6ee0: svuota tutte le viste e aggiunge il gruppo 0 a
-  tutte, vista -1) e 0x3c5edc (renderer secondario). **Quindi le viste R 4..7 hanno solo il gruppo 0.** [VERIFICATO]
+### 1.4 Groups enabled per view (L3)
+0x108a2c(dir) (per frame from 0x108484, also 0x10815c), then 0x1093e4(dir):
+1. Loop `x27 = 0..3` (`cmp x27,#4` 0x108c5c): local slot → viewport (Scene+0xb0), own kart `x24`, camera of the 3D layer
+   `ls->[0x48][x27+2]` (`add x8,x27,#2` 0x108b94) +0x68/+0x70, frustum 0x67702c, then for each kart k < `dir+0x1a8`: flag = active
+   (0x1426a0(unit)+0x40) && `0x1427b4(unit) & (1<<x27)` && (k == own || (0x109630 frustum, radius 10.0) && distance < 1000.0
+   (constant 0xed5a2c)); at most `limit` non-own karts are kept, the closest ones (limit: mode 2 → 1, mode 1 → 1 or 2, mode 0 → 3 or 1).
+   Result in `dir+0x148 + x27*0xc + k`.
+2. Unrolled sequence 0x108fd4-0x10916c: for R views 0..3 `0x3ce558` (clears the list: 0x6af9f8), groups 0 and 5 (0x3ce528 →
+   0x6af940(R, group, view)), 2D: 0x3ce668 (clear) and 0x3ce580(0x1e); then `0x16+i` in 3D and `0x34+i` in 2D for i = 0..3.
+3. For kart k (0x109240): `0xa+k` in view i if `dir+0x148+i*0xc+k` (unrolled: +0x148, +0x154, +0x160, +0x16c). If in no view
+   (w26 = 0): bit 0x40 (hidden) on all users of the list `dir+0x88+k*0x10` and 0x125ffc/0x126058(aggregate, 1); otherwise bit 0x40
+   removed and (…, 0).
+4. 0x1093e4: for i = 0..3 (`cmp x22,#4`), if the view director's stack (0xc7a48()+0x1f8, stride 0xd0, `cmp w27,#4` clamp) has on
+   top a type 1 node and `0x142378(unit)` is false → `dir+0x178+i*0xc+kart = 1`; then group `0x1f+k` in 3D and 2D of view i.
+- 0x3ce528(_, g, v) uses R and the index v directly (clamp to view 0 if `v >= R+0xf0`): **it works for v = 4..7 with R at 8 views**.
+  0x3ce580/0x3ce668 go through the 2D layer `rlm->slot[v].+8` with clamp `cmp #4` → 0: for views 4..7 the mod's 2D layers must be used.
+- Only writers of the lists: 0x6af940 from 0x3ce528, 0x10563c (at scene change 0x3c6ee0: clears all views and adds group 0 to
+  all, view -1) and 0x3c5edc (secondary renderer). **So R views 4..7 have only group 0.** [VERIFIED]
 
-### 1.5 Effetto sui tre bug
-| bug | parte / gruppo | P5/P6 nella propria cella (vista R 4/5) | P5/P6 visti dalle celle 1-4 |
+### 1.5 Effect on the three bugs
+| bug | part / group | P5/P6 in their own cell (R view 4/5) | P5/P6 seen from cells 1-4 |
 |---|---|---|---|
-| derapata | Drift 0x1664b0, gruppo 0xa+k; parte 0x128e28 | gruppo mai abilitato (L3); emettitori "vista propria" a maschera 0 (L2) | solo varianti "altre viste", solo se il kart e' il piu' vicino nel frustum di una camera 1-4; altrimenti nascosto (bit 0x40) |
-| scia | WindLine (0x1269ec, gruppo 0xa+k) e/o 0x13069c (gruppo 0x16+idx → 0x15) [IPOTESI sulla parte] | come sopra; con idx -1 il gruppo e' quello del kart 11 | idem |
-| fuoco del Pallottolo | KartKiller, gruppo 0 (sempre acceso) | resta L2 (emettitori "vista propria" a maschera 0) e il bit 0x40 dell'aggregato (0x125ffc/0x126058 toccano le parti +0x8/+0x18/+0x20) | visibile solo se una camera 1-4 vede il kart |
+| drift | Drift 0x1664b0, group 0xa+k; part 0x128e28 | group never enabled (L3); "own view" emitters with mask 0 (L2) | only "other views" variants, only if the kart is the closest in the frustum of a camera 1-4; otherwise hidden (bit 0x40) |
+| slipstream | WindLine (0x1269ec, group 0xa+k) and/or 0x13069c (group 0x16+idx → 0x15) [HYPOTHESIS on the part] | as above; with idx -1 the group is that of kart 11 | same |
+| Bullet fire | KartKiller, group 0 (always on) | L2 remains ("own view" emitters with mask 0) and bit 0x40 of the aggregate (0x125ffc/0x126058 touch the parts +0x8/+0x18/+0x20) | visible only if a camera 1-4 sees the kart |
 
-## 2. Patch proposte (estendere lo stesso flusso a 8)
-Condizione comune: `view8::split` (5-8 locali), vista v = 4..nLocal-1 = slot locale 4+j = layer `proto::layer[j]` = vista R 4+j (ordine di
-aggancio 0x68d4f4, gia' loggato in step 2) = layer 2D `hud8::layer2d[j]`; kart `view8::kartOf[v]`. Con 1-4 giocatori tutto inerte.
+## 2. Proposed patches (extend the same flow to 8)
+Common condition: `view8::split` (5-8 locals), view v = 4..nLocal-1 = local slot 4+j = layer `proto::layer[j]` = R view 4+j (hook
+order 0x68d4f4, already logged in step 2) = 2D layer `hud8::layer2d[j]`; kart `view8::kartOf[v]`. With 1-4 players everything is inert.
 
-| id | sito | tipo | parola originale | modifica | rischio |
+| id | site | type | original word | change | risk |
 |---|---|---|---|---|---|
-| E1 | 0x1264a8 `ldp x29,x30,[sp,#0x10]` (convergenza dei 4 blocchi di 0x126308) | inline | `a9417bfd` | X19 = user, X20 = parte: se `*(s32*)(X19+0x224) < 0`, kart = `*(s32*)(*(u8**)(X20+8)+0xa8)`; per v = 4..nLocal-1 se `kartOf[v] == kart` → `+0x224 = v` | basso; prerequisito di E2/E3 (idx 4..7 in 0x13069c → gruppi 0x1a..0x1d) |
-| E2 | 0x104b08 `str w8,[x0,#0x3c]` in 0x104a40 | inline | `b9003c08` | con split ricalcola W8: idx = `*(s32*)(X22+0x224)`, fl = `**(u32**)(*(u8**)(X0+0x1e0)+0x318)`; bit0 → `idx<0 ? 0 : 1u<<idx`; bit1 → `idx<0 ? ~0u : ~(1u<<idx)` (stessi valori del gioco per idx -1..3 sui bit 0..3, in piu' i bit 4..7) | basso (solo alla creazione del set) |
-| E3a | 0x108fb4 `bl 0x3c46d4` (prima istruzione dopo il ciclo `x27<4`) | inline | `940aedc8` | per v = 4..nLocal-1 calcola `vis8[v][k]` con lo stesso algoritmo del §1.4 punto 1 (helper del gioco 0x619698, 0x67702c, 0x109630, 0x1426a0, 0x1427b4, raggio 10.0, distanza `*(float*)(main+0xed5a2c)`, stesso limite per modo) su array della mod `[4][12]`; self = X19 | medio: va replicata l'inizializzazione del buffer frustum (sp+0x78, 0x108c6c-0x108d4c); vedi nota 1 |
-| E3b | 0x109170 `ldr w8,[x19,#0x1a8]` (subito dopo la sequenza srotolata 0..3) | inline | `b941aa68` | per v: 0x3ce558(X20, v), 0x3ce528(X20, 0, v), 0x3ce528(X20, 5, v), 0x3ce528(X20, 0x16+v, v); 2D: 0x3c8b1c(layer2d), 0x3c8b34(layer2d, 0x1e), 0x3c8b34(layer2d, 0x34+v) | basso (gruppi 0x1a..0x1d / 0x38..0x3b da confermare liberi) |
-| E3c | 0x1092ac `ldrb w8,[x25,#0x16c]` (controllo della vista 3 nel ciclo per kart) | inline | `3945b328` | k = X22: per v con `vis8[v][k]`: 0x3ce528(X20, 0xa+k, v) e `W26 = 1` → il gioco segue da solo il ramo "visibile" (toglie bit 0x40, 0x125ffc/0x126058(…,0)) | basso; W26 e' letto solo dopo (0x1092e8) |
-| E3d | 0x109610 `ldp x29,x30,[sp,#0x60]` (uscita di 0x1093e4 dopo il ciclo 0..3) | inline | `a9467bfd` | per v: se la condizione "vista propria" vale → 0x3ce528(X20, 0x1f+kartOf[v], v) e 0x3c8b34(layer2d, 0x1f+kartOf[v]); condizione: pila del director di vp0 (le celle extra seguono vp0 nell'intro, RelCam) con nodo in cima tipo 1 e `!0x142378(unit)` | medio-basso [IPOTESI sulla scelta di vp0] |
-| E4 (opz.) | 0x10f184 `strb w9,[x10,#0xfa]` (Lakitu, H6b-L4) | inline | `3903e949` | con split e W21 in 4..7: `W9 = 0x16+W21`, `W8 = 1<<W21` (W8 e' scritto a +0xf8 da 0x10f190): effetti del Lakitu extra solo nella propria cella | basso, solo dopo E3b |
+| E1 | 0x1264a8 `ldp x29,x30,[sp,#0x10]` (convergence of the 4 blocks of 0x126308) | inline | `a9417bfd` | X19 = user, X20 = part: if `*(s32*)(X19+0x224) < 0`, kart = `*(s32*)(*(u8**)(X20+8)+0xa8)`; for v = 4..nLocal-1 if `kartOf[v] == kart` → `+0x224 = v` | low; prerequisite of E2/E3 (idx 4..7 in 0x13069c → groups 0x1a..0x1d) |
+| E2 | 0x104b08 `str w8,[x0,#0x3c]` in 0x104a40 | inline | `b9003c08` | with split recompute W8: idx = `*(s32*)(X22+0x224)`, fl = `**(u32**)(*(u8**)(X0+0x1e0)+0x318)`; bit0 → `idx<0 ? 0 : 1u<<idx`; bit1 → `idx<0 ? ~0u : ~(1u<<idx)` (same values as the game for idx -1..3 on bits 0..3, plus bits 4..7) | low (only at set creation) |
+| E3a | 0x108fb4 `bl 0x3c46d4` (first instruction after the `x27<4` loop) | inline | `940aedc8` | for v = 4..nLocal-1 compute `vis8[v][k]` with the same algorithm as §1.4 point 1 (game helpers 0x619698, 0x67702c, 0x109630, 0x1426a0, 0x1427b4, radius 10.0, distance `*(float*)(main+0xed5a2c)`, same limit per mode) on mod array `[4][12]`; self = X19 | medium: the frustum buffer initialisation must be replicated (sp+0x78, 0x108c6c-0x108d4c); see note 1 |
+| E3b | 0x109170 `ldr w8,[x19,#0x1a8]` (right after the unrolled sequence 0..3) | inline | `b941aa68` | for v: 0x3ce558(X20, v), 0x3ce528(X20, 0, v), 0x3ce528(X20, 5, v), 0x3ce528(X20, 0x16+v, v); 2D: 0x3c8b1c(layer2d), 0x3c8b34(layer2d, 0x1e), 0x3c8b34(layer2d, 0x34+v) | low (groups 0x1a..0x1d / 0x38..0x3b to be confirmed free) |
+| E3c | 0x1092ac `ldrb w8,[x25,#0x16c]` (check of view 3 in the per-kart loop) | inline | `3945b328` | k = X22: for v with `vis8[v][k]`: 0x3ce528(X20, 0xa+k, v) and `W26 = 1` → the game itself follows the "visible" branch (removes bit 0x40, 0x125ffc/0x126058(…,0)) | low; W26 is read only afterwards (0x1092e8) |
+| E3d | 0x109610 `ldp x29,x30,[sp,#0x60]` (exit of 0x1093e4 after the 0..3 loop) | inline | `a9467bfd` | for v: if the "own view" condition holds → 0x3ce528(X20, 0x1f+kartOf[v], v) and 0x3c8b34(layer2d, 0x1f+kartOf[v]); condition: vp0 director stack (extra cells follow vp0 in the intro, RelCam) with type 1 node on top and `!0x142378(unit)` | medium-low [HYPOTHESIS on the choice of vp0] |
+| E4 (opt.) | 0x10f184 `strb w9,[x10,#0xfa]` (Lakitu, H6b-L4) | inline | `3903e949` | with split and W21 in 4..7: `W9 = 0x16+W21`, `W8 = 1<<W21` (W8 is written to +0xf8 by 0x10f190): extra Lakitu effects only in their own cell | low, only after E3b |
 
-Note:
-1. **E3a in alternativa** (piu' semplice, meno fedele): per la vista v solo il kart proprio + il kart non proprio piu' vicino entro
-   1000.0 dall'occhio della camera della cella (senza frustum). Da scegliere con il maintainer (regola: chiedere prima di un ripiego).
-2. `0x1427b4(unit)` = maschera di viste del kart (`[[unit+0x48]+8]+0x48`, se `+0x45`): il gioco la richiede anche per il kart proprio.
-   Se i bit 4..7 non sono mai scritti per le viste extra [IPOTESI: dipende da chi la calcola, non individuato], E3a deve considerare il kart
-   proprio sempre visibile e per gli altri usare il bit della vista di P1 o il solo frustum. Da misurare prima (GDB, vedi §4).
-3. Gli array `dir+0x148`/`+0x178` non si possono allargare in loco (`+0x178` segue `+0x148`, `+0x1a8` subito dopo): array della mod.
-4. Capienza: lista gruppi del disegnatore 32 voci (+0x564..+0x5e3, nessun controllo in 0x6ef3b0): per vista 0, 5, 0x16+v, ≤ 1-3 kart,
-   0x1f+k → ben sotto. Layer 2D: 8 gruppi.
-5. Siti NON coinvolti in questi bug: 0x3d230 (`slot+2`, camera di un layer per un oggetto a maschere +0x114/+0x388, 0x3c270/0x3dc34):
-   per slot 4..7 prenderebbe i layer 2D (slot 6..9) [IPOTESI: effetti a schermo, forse il Calamaro (bug 4)]; i ~20 siti `cmn #-1; cmp #5`
-   iterano i viewport della Scene (P5-P8 non ci sono) e qui compaiono solo dentro 0x126308/0x108a2c/0x1093e4. ViewManualEffect (0x105b20,
-   gruppi 0x16..0x19) esiste solo con `settings+8` = 4 o 7.
+Notes:
+1. **E3a alternatively** (simpler, less faithful): for view v only the own kart + the closest non-own kart within
+   1000.0 of the cell camera's eye (without frustum). To be chosen with the maintainer (rule: ask before a workaround).
+2. `0x1427b4(unit)` = view mask of the kart (`[[unit+0x48]+8]+0x48`, if `+0x45`): the game requires it also for the own kart.
+   If bits 4..7 are never written for the extra views [HYPOTHESIS: it depends on who computes it, not identified], E3a must consider the own
+   kart always visible and for the others use the bit of P1's view or the frustum alone. To be measured first (GDB, see §4).
+3. The arrays `dir+0x148`/`+0x178` cannot be enlarged in place (`+0x178` follows `+0x148`, `+0x1a8` immediately after): mod array.
+4. Capacity: drawer group list 32 entries (+0x564..+0x5e3, no check in 0x6ef3b0): per view 0, 5, 0x16+v, ≤ 1-3 karts,
+   0x1f+k → well below. 2D layer: 8 groups.
+5. Sites NOT involved in these bugs: 0x3d230 (`slot+2`, camera of a layer for an object with masks +0x114/+0x388, 0x3c270/0x3dc34):
+   for slots 4..7 it would take the 2D layers (slots 6..9) [HYPOTHESIS: on-screen effects, maybe the Blooper (bug 4)]; the ~20 `cmn #-1; cmp #5`
+   sites iterate the Scene viewports (P5-P8 are not there) and here appear only inside 0x126308/0x108a2c/0x1093e4. ViewManualEffect (0x105b20,
+   groups 0x16..0x19) exists only with `settings+8` = 4 or 7.
 
-## 3. Rischi
-- Ordine: 0x126308 gira alla creazione delle parti; `view8::kartOf` e' scritto in SceneInitRaceHook (0x7e76b8). Che le parti nascano dopo e'
-  [IPOTESI forte] (come i Lakitu, step6b): E1 deve loggare `kart → v` le prime volte.
-- Gruppi 0x1a..0x1d / 0x38..0x3b: se un effetto del gioco li usa gia' (assegnazione diretta di gruppo fuori dall'handle), comparirebbe nelle
-  celle 5-8. Verifica: log dei gruppi distinti visti a 0x780d6c per qualche secondo di gara [proposta].
-- Costo: E3a raddoppia il ciclo di visibilita' (≤ 4 viste x 12 kart, trascurabile).
-- 5P/7P: la cella vuota (spettatore, `spect::View()`) non ha un kart proprio; con E3b/E3c la si puo' trattare come vista senza kart proprio
-  (solo gruppi 0/5 e kart vicini) oppure lasciarla col solo gruppo 0 come oggi [da decidere].
+## 3. Risks
+- Order: 0x126308 runs at part creation; `view8::kartOf` is written in SceneInitRaceHook (0x7e76b8). That the parts are born afterwards is a
+  [strong HYPOTHESIS] (like the Lakitus, step6b): E1 must log `kart → v` the first few times.
+- Groups 0x1a..0x1d / 0x38..0x3b: if a game effect already uses them (direct group assignment outside the handle), it would appear in
+  cells 5-8. Check: log of the distinct groups seen at 0x780d6c for a few seconds of race [proposal].
+- Cost: E3a doubles the visibility loop (≤ 4 views x 12 karts, negligible).
+- 5P/7P: the empty cell (spectator, `spect::View()`) has no own kart; with E3b/E3c it can be treated as a view without an own kart
+  (only groups 0/5 and nearby karts) or left with only group 0 as today [to be decided].
 
-## 4. Verifica
-Statica gia' fatta: parole originali della tabella §2 lette da `main.bin`.
-In Eden/GDB prima dell'implementazione (misure, nessuna patch):
-1. Gara a 6: per R (`*(u64*)(0x3c46d4()+0x298)`) e v = 0..5: `d = *(u64*)(*(u64*)(R+0xf8) + v*0x3e0 + 0x398)`, contare `*(s32*)(d+0x5e4)` e
-   i gruppi `d+0x564..` → atteso: viste 0-3 con 0, 5, 0x16+v, 0xa+k…; viste 4-5 solo 0.
-2. `user+0x224` degli user della lista `dir+0x88+k*0x10` per i kart di P5/P6 → atteso -1.
-3. `0x1427b4(unit)` per i kart di P5/P6 → bit 4/5 presenti o no (nota 2).
-Prova a video (maintainer, prima e dopo): gara a 5, P1 e P5 vicini, entrambi derapano: guardare la cella 1 (scintille di P5?) e la cella 5
-(scintille di P1 e di P5?).
+## 4. Verification
+Static already done: original words of the §2 table read from `main.bin`.
+In Eden/GDB before the implementation (measurements, no patch):
+1. 6-player race: for R (`*(u64*)(0x3c46d4()+0x298)`) and v = 0..5: `d = *(u64*)(*(u64*)(R+0xf8) + v*0x3e0 + 0x398)`, count `*(s32*)(d+0x5e4)` and
+   the groups `d+0x564..` → expected: views 0-3 with 0, 5, 0x16+v, 0xa+k…; views 4-5 only 0.
+2. `user+0x224` of the users of the list `dir+0x88+k*0x10` for the karts of P5/P6 → expected -1.
+3. `0x1427b4(unit)` for the karts of P5/P6 → bits 4/5 present or not (note 2).
+On-screen test (maintainer, before and after): 5-player race, P1 and P5 close, both drifting: look at cell 1 (P5's sparks?) and cell 5
+(P1's and P5's sparks?).
 
-## 5. Misure in Eden (4 dic 2026, gara a 5, hook di sola misura temporanei su 0x126308 e 0x1093e4) [VERIFICATO]
-- Liste gruppi del renderer "Main" (6 campioni): viste R 0..3 = `0 5 0x16+v` + `0xa+k` dei kart visibili + `0x1f+k` del kart proprio
-  (es. vista 0: `0 5 16 a b 1f`); **viste R 4..7 = solo `0`** in tutti i campioni. Indice di vista del disegnatore (+0x154) = v per v = 0..7.
-- `user+0x224`: 8 user per kart locale; P1-P4 = 0..3, **P5 (kart 4) = -1** su tutti gli 8. Le parti nascono dopo SceneInitRaceHook
-  (kartOf gia' scritto quando 0x126308 gira): E1 puo' usare kartOf.
-- `0x1427b4(unit)` = **0xf per tutti i kart, anche P5**: i bit 4..7 non esistono. E3a non puo' usare la maschera cosi' com'e': va trovato
-  lo scrittore della maschera ed esteso a 8 bit (flusso originale) prima di replicare il test.
-- Visibilita' `dir+0x148` (viste 0..3): il kart di P5 risulta visibile nella vista 3 quando P4 gli e' vicino (`0 0 0 1`).
-- Gruppi 0x1a..0x1d e 0x38..0x3b: mai presenti nelle liste 3D delle viste 0..3 nei campioni (liste 2D non misurate).
-- Utente: in 5P nessuna scintilla di derapata ne' scia per P5 (screenshot non disponibili).
+## 5. Measurements in Eden (4 Dec 2026, 5-player race, temporary measurement-only hooks on 0x126308 and 0x1093e4) [VERIFIED]
+- Group lists of the "Main" renderer (6 samples): R views 0..3 = `0 5 0x16+v` + `0xa+k` of the visible karts + `0x1f+k` of the own kart
+  (e.g. view 0: `0 5 16 a b 1f`); **R views 4..7 = only `0`** in all samples. Drawer view index (+0x154) = v for v = 0..7.
+- `user+0x224`: 8 users per local kart; P1-P4 = 0..3, **P5 (kart 4) = -1** on all 8. The parts are born after SceneInitRaceHook
+  (kartOf already written when 0x126308 runs): E1 can use kartOf.
+- `0x1427b4(unit)` = **0xf for all karts, also P5**: bits 4..7 do not exist. E3a cannot use the mask as it is: the writer of the mask
+  must be found and extended to 8 bits (original flow) before replicating the test.
+- Visibility `dir+0x148` (views 0..3): P5's kart is visible in view 3 when P4 is close to it (`0 0 0 1`).
+- Groups 0x1a..0x1d and 0x38..0x3b: never present in the 3D lists of views 0..3 in the samples (2D lists not measured).
+- User: in 5P no drift sparks nor slipstream for P5 (screenshots not available).

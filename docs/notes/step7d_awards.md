@@ -1,52 +1,52 @@
-# Step 7d – crash nella scena finale del Gran Premio a 8 (diagnosi statica, 4 nov 2026 notte)
+# Step 7d – crash in the final scene of the 8-player Grand Prix (static diagnosis, 4 Nov 2026 night)
 
-Offset = main 4.0.1 decompresso (`../img/main.bin`, `../img/main.ann.asm`). [V] = letto nel disassemblato/log; [I] = ipotesi.
-Log del crash: `step7d_data/eden_log_gp8_crash.txt`. Analisi: subagente Opus, riassunta qui. Nessuna patch scritta.
+Offset = decompressed main 4.0.1 (`../img/main.bin`, `../img/main.ann.asm`). [V] = read in the disassembly/log; [I] = hypothesis.
+Crash log: `step7d_data/eden_log_gp8_crash.txt`. Analysis: Opus subagent, summarised here. No patch written.
 
-## Fatto
-Gran Premio a 8 locali (4 gare) completato senza errori; alla fine della quarta gara, all'inizio del filmato finale / premiazione
-(`SceneInit tipo=5`), crash: PC=4 (salto quasi nullo), R1=R19=7 (byte dell'evento, non l'indice), R20=0, LR=main+0xb158c.
+## What happened
+8-local-player Grand Prix (4 races) completed without errors; at the end of the fourth race, at the start of the final movie / award ceremony
+(`SceneInit type=5`), crash: PC=4 (almost-null jump), R1=R19=7 (event byte, not the index), R20=0, LR=main+0xb158c.
 Backtrace: 0xb158c <- 0x3a87ac <- 0x79ba24 <- 0x79cf80 <- 0x3aa9ac <- 0x7e3cdc <- 0x602104 <- 0x60211c x5 <- 0x6020bc <- 0xa847d4
-<- 0xa84758 <- 0x624378 <- 0x7e35b4. Eden ignora gli abort di memoria (letture a 0 restituiscono 0), da qui il salto a 4.
+<- 0xa84758 <- 0x624378 <- 0x7e35b4. Eden ignores memory aborts (reads at 0 return 0), hence the jump to 4.
 
-## Causa
-La scena 5 e' la **riproduzione del replay** dell'ultima gara (12 kart registrati), ma il KartDirector della scena ha solo 8 unita':
-il gruppo eventi del kart 8 trova d[8] = NULL.
-- `this` di 0x3a86f4 = ricevitore delle voci di un kart (ctor 0x3a8608, base 0x79ce08, +0x288 = kart k) [V]. Creato da 0x87c918(gruppo, k):
-  gruppo 0x38 B {+0 k, +8 A = flusso di posa 0x879758, +0x10 B 0x3a7e44, +0x18 C = ricevitore}; 0x878b..-0x878d50 crea 12 gruppi in
+## Cause
+Scene 5 is the **replay playback** of the last race (12 recorded karts), but the scene's KartDirector has only 8 units:
+the event group of kart 8 finds d[8] = NULL.
+- `this` of 0x3a86f4 = receiver of a kart's entries (ctor 0x3a8608, base 0x79ce08, +0x288 = kart k) [V]. Created by 0x87c918(group, k):
+  group 0x38 B {+0 k, +8 A = pose stream 0x879758, +0x10 B 0x3a7e44, +0x18 C = receiver}; 0x878b..-0x878d50 creates 12 groups in
   mgr+0x118..+0x170 (k = 0..11) [V].
-- mgr = [sub4+0x230] = gestore del replay: 13 stazioni a +0x40..+0xa0 (1 globale + 12 per kart); stato +0x194 = 5 (riproduzione):
-  0x3ab62c..0x3ab6b0 chiede il modo 6 a tutte (0x7a6c48) -> stazione in stato 6 = tipo 2 (ricevitore) (0x7a7174..0x7a71a8); subito dopo
-  `SceneInit tipo=5` (bt 0x3aba3c) [V].
-- Crasha il gruppo 8: LR 0x3aa9ac dopo `bl 0x87cadc` (0x3aa9a8) con x0 = [mgr+0x158] = gruppo 8; 0x87cadc aggiorna A, B, C (C in tail
-  call); 0x79cf00 su C tipo 2 consegna gli eventi a 0x3a86f4 [V].
-- 0x3a86f4: per ogni evento x0 = 0x142764([[sys+0x238] + clamp12(k)*8 + 0x50]) e poi 0xb154c(x0, ev0, ev1, 0) (0xb154c usa [x0+0x258]).
-  sys+0x238 = KartDirector O: O+0x50[k] = d (ctor 0x141a5c) per k < O+0xc0, NULL per k >= n (0x13e100..0x13e13c); 0x142764(d) =
-  [[[d+0x48]+8]+0x28] = kart, NULL se d NULL [V].
-- Dal log: nella scena finale settingsB+0x180 = 8 e KartDirector n = 8 (in gara 12) -> d[8..11] = NULL [V]. Gli id dei kart della scena
-  sono 0..7: i dati del gruppo 8 sono la registrazione della gara (12 kart) [I forte].
+- mgr = [sub4+0x230] = replay manager: 13 stations at +0x40..+0xa0 (1 global + 12 per kart); state +0x194 = 5 (playback):
+  0x3ab62c..0x3ab6b0 requests mode 6 from all of them (0x7a6c48) -> station in state 6 = type 2 (receiver) (0x7a7174..0x7a71a8); right after,
+  `SceneInit type=5` (bt 0x3aba3c) [V].
+- Group 8 crashes: LR 0x3aa9ac after `bl 0x87cadc` (0x3aa9a8) with x0 = [mgr+0x158] = group 8; 0x87cadc updates A, B, C (C in tail
+  call); 0x79cf00 on a type 2 C delivers the events to 0x3a86f4 [V].
+- 0x3a86f4: for each event x0 = 0x142764([[sys+0x238] + clamp12(k)*8 + 0x50]) and then 0xb154c(x0, ev0, ev1, 0) (0xb154c uses [x0+0x258]).
+  sys+0x238 = KartDirector O: O+0x50[k] = d (ctor 0x141a5c) for k < O+0xc0, NULL for k >= n (0x13e100..0x13e13c); 0x142764(d) =
+  [[[d+0x48]+8]+0x28] = kart, NULL if d is NULL [V].
+- From the log: in the final scene settingsB+0x180 = 8 and KartDirector n = 8 (12 in race) -> d[8..11] = NULL [V]. The kart ids of the scene
+  are 0..7: the data of group 8 is the recording of the race (12 karts) [strong I].
 
-## Limite originale [I, da verificare]
-Prima di 0x869a14 della scena finale (log): le entry 0..7 (umani) vengono nascoste (+0x50 = 1, tipo +0x224 = 4, slot +0x230 = -1) e
-si accettano le entry 8..15 con i personaggi di P1..P8 nell'ordine (10, 0, 12, 3, 18, 20, 15, 33), slot +0x230 = 8, 9, 10, 11, 0, 1, 2, 3.
-Ipotesi: per il replay il gioco nasconde le entry dei locali e ne crea **copie in coda** all'array di 16 entry del raceMgr (oggetto
-0x238 B, entry 0x2b0 B). Originale (N <= 4): 8 CPU (4..11) + 4 copie in 12..15 = 12 kart, come la registrazione. Con N = 8 le copie
-occupano 8..15 e **sovrascrivono le CPU 8..11**: 8 kart, e i flussi registrati 8..11 non hanno unita'. Il limite e' la capienza fissa
-di 16 entry, non un ciclo a 4. La funzione che scrive le copie NON e' ancora trovata.
+## Original limit [I, to be verified]
+Before 0x869a14 of the final scene (log): entries 0..7 (humans) are hidden (+0x50 = 1, type +0x224 = 4, slot +0x230 = -1) and
+entries 8..15 are accepted with the characters of P1..P8 in order (10, 0, 12, 3, 18, 20, 15, 33), slot +0x230 = 8, 9, 10, 11, 0, 1, 2, 3.
+Hypothesis: for the replay the game hides the locals' entries and creates **copies at the tail** of the raceMgr's array of 16 entries (object
+0x238 B, entry 0x2b0 B). Original (N <= 4): 8 CPUs (4..11) + 4 copies in 12..15 = 12 karts, like the recording. With N = 8 the copies
+occupy 8..15 and **overwrite CPUs 8..11**: 8 karts, and the recorded streams 8..11 have no unit. The limit is the fixed capacity
+of 16 entries, not a loop over 4. The function that writes the copies is NOT yet found.
 
-## Verifiche da fare per prime (GDB, stub di Eden)
-1. bp 0x3a8794: [x19+0x288] == 8 e [[sub4+0x238]+0xc0] == 8.
-2. Watchpoint su entry8+0x21c durante la transizione finale: trova la funzione che crea le copie e la formula (16 - N o 12 + i).
-3. All'ingresso nella scena 5: [mgr+0x194] == 5 e [[mgr+0x158]+8]+8 == 2.
+## Checks to do first (GDB, Eden stub)
+1. bp 0x3a8794: [x19+0x288] == 8 and [[sub4+0x238]+0xc0] == 8.
+2. Watchpoint on entry8+0x21c during the final transition: finds the function that creates the copies and the formula (16 - N or 12 + i).
+3. On entering scene 5: [mgr+0x194] == 5 and [[mgr+0x158]+8]+8 == 2.
 
-## Opzioni (da decidere con l'utente)
-- **Strutturale (flusso originale)**, dopo la verifica 2: le copie non devono sovrascrivere le CPU. Servono 20 entry (8 umani + 4 CPU
-  + 8 copie) e n = 12 (4 CPU + 8 copie): rm+0x1cc[12] e KartDirector restano a 12. Hook sul ctor 0x8689b8: rm+0x50 = 20 e array
-  rm+0x58 proprio con 4 entry in piu' (ctor delle entry come le altre); censire i cicli su 16 (`cmp x24,#0x10` a 0x869cd8 in 0x869a14 e
-  altri). Invasiva.
-- **Prudente**: trampolino su **0x87cb60** (prima parola `f9400408`, "gruppo attivo?"; chiamata solo dai 12 siti 0x3aa8fc..0x3aa9d8):
-  se k = [x0] >= [[sub4+0x238]+0xc0] -> false, altrimenti Orig. Esclude A/B/C dei kart che nella scena non esistono (stessa regola del
-  gioco per d = NULL per k >= n, 0x13e12c). Effetto: le CPU 8..11 assenti nel filmato finale (come oggi). Piu' stretta ma insufficiente:
-  trampolino su 0x3a86f4 (`d10143ff`): copre solo la voce, non la posa (0x879998..) ne' i 20+ lettori di +0x238 in 0x3a2b88..0x3a46c8.
-- Rischi: altri lettori del replay per k >= 8 (posa, camera); controllare che il filmato finale mostri gli 8 umani giusti (unita' 0..3
-  legate alle entry 8..11 con gli slot di risorse delle CPU).
+## Options (to be decided with the user)
+- **Structural (original flow)**, after check 2: the copies must not overwrite the CPUs. 20 entries are needed (8 humans + 4 CPUs
+  + 8 copies) and n = 12 (4 CPUs + 8 copies): rm+0x1cc[12] and KartDirector stay at 12. Hook on ctor 0x8689b8: rm+0x50 = 20 and its own
+  rm+0x58 array with 4 more entries (entry ctor like the others); survey the loops over 16 (`cmp x24,#0x10` at 0x869cd8 in 0x869a14 and
+  others). Invasive.
+- **Prudent**: trampoline on **0x87cb60** (first word `f9400408`, "group active?"; called only from the 12 sites 0x3aa8fc..0x3aa9d8):
+  if k = [x0] >= [[sub4+0x238]+0xc0] -> false, otherwise Orig. Excludes A/B/C of the karts that do not exist in the scene (same rule as the
+  game for d = NULL for k >= n, 0x13e12c). Effect: CPUs 8..11 absent from the final movie (as today). Tighter but insufficient:
+  trampoline on 0x3a86f4 (`d10143ff`): covers only the entry, not the pose (0x879998..) nor the 20+ readers of +0x238 in 0x3a2b88..0x3a46c8.
+- Risks: other replay readers for k >= 8 (pose, camera); check that the final movie shows the right 8 humans (units 0..3
+  bound to entries 8..11 with the CPUs' resource slots).
