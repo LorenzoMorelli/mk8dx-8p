@@ -329,7 +329,8 @@ with a full race; remaining: C1 row colours P5-P8 (8 palette, step 5b), C2 point
 Grand Prix: deferred to the fast PC with the 1P/4P regression. The "1-lap race" helper (D1/D2) was tried and removed at the user's request.
 
 ## Next action
-**Release v0.2.0 (8 Dec 2026)**: tag on commit fece237, zip `mk8dx-8p-release-fece237.zip` attached by the CI (latest release).
+**Release v0.2.0 (8 Dec 2026)**: tag on commit fece237, zip attached by the CI (latest release), renamed by hand to `mk8dx-8p-release-v0.2.0.zip`; from now on
+`scripts/package.sh` names packages after the tag.
 Contains the 4 Dec P5-P8 fixes (effects 5-8, HUD 5-6, assists, quit dialog, selection footer), the GPL-2.0-or-later licence and the
 English translation. Release description: pasted by the user on GitHub (no `gh` here).
 **License (8 Dec 2026)**: the mod's own files are GPL-2.0-or-later (SPDX headers, README), also for the previous commits;
