@@ -1357,7 +1357,8 @@ HOOK_DEFINE_TRAMPOLINE(RlmCtorHook) {
 /* ---- step 10 (docs/notes/step10_view_phases.md, issue #2): 4P time-slicing of R's view groups extended to the 5-8 cells ----
  * 0x3cd5c8 gives groups 0..3 the phases 0,0,1,1 and R+0x4239 = 2 in layout mode 2 (unrolled: groups 4..7 keep 0xff, so cells 5-8
  * were drawn every frame while cells 1-4 every other frame). 0xafecc8 (R+0x4220) sets each frame g+0x408 = 0 (phase 0xff: drawn
- * every frame), 2 (drawn + cached) or 1 (skipped, cache shown). Same rule as the game with N cells: phase = row of the cell. */
+ * every frame), 2 (drawn + cached) or 1 (skipped, cache shown). Same rule as the game with N cells: phase = row of the cell,
+ * applied only when the game itself enabled the phases (R+0x4239 == 2). */
 namespace fps8 {
     static uint8_t* Rcur() {                                       /* as 0x3cd5f0/0x3cd5f4: [0x3c46d4()+0x298] */
         uint8_t* eng = mk8dx::Fn<uint8_t* (*)()>(0x3c46d4)();
@@ -1404,9 +1405,11 @@ namespace fps8 {
 HOOK_DEFINE_TRAMPOLINE(ViewPhase8Hook) {                           /* 0x3cd5c8 d10143ff (mgr, w1, w2, x3) */
     static void Callback(uint8_t* mgr, uint32_t a, uint32_t b, int32_t* c) {
         Orig(mgr, a, b, c);
-        if (!view8::split || mgr[0xbe8] || *(int32_t*)(mgr + 0xbd8) != 2) return;   /* same branch as the game's 4P phases */
+        if (!view8::split) return;
         uint8_t* R = fps8::Rcur();
-        if (!R) return;
+        /* follow the game's decision: 0x3cd5c8 writes R+0x4239 = 2 only when it enabled the phases for cells 1-4 (4-view layout),
+           1 otherwise; a mod that makes the game skip the phases (all views every frame) applies to cells 5-8 as well */
+        if (!R || R[0x4239] != 2) return;
         int n = *(int32_t*)(R + 0x4228); uint8_t* g = *(uint8_t**)(R + 0x4230);
         int cols = proto::Cols(), cells = 2 * cols;
         if (!g || n < cells) { Logging.Log("[mk8dx-8p] fps8: %d view groups < %d cells, phases not extended", n, cells); return; }

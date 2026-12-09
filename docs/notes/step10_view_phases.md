@@ -50,10 +50,10 @@ camera) is drawn like the others.
 HOOK_DEFINE_TRAMPOLINE(ViewPhase8Hook) {                    /* 0x3cd5c8 d10143ff (mgr, w1, w2, x3) */
     static void Callback(uint8_t* mgr, uint32_t a, uint32_t b, int32_t* c) {
         Orig(mgr, a, b, c);
-        if (!view8::split || mgr[0xbe8] || *(int32_t*)(mgr + 0xbd8) != 2) return;   /* same branch as the game's 4P phases */
+        if (!view8::split) return;
         uint8_t* eng = mk8dx::Fn<uint8_t* (*)()>(0x3c46d4)();
         uint8_t* R = eng ? *(uint8_t**)(eng + 0x298) : nullptr;                     /* as 0x3cd5f0/0x3cd5f4 */
-        if (!R) return;
+        if (!R || R[0x4239] != 2) return;            /* follow the game: phases enabled for cells 1-4 (4-view layout) */
         int n = *(int32_t*)(R + 0x4228); uint8_t* g = *(uint8_t**)(R + 0x4230);
         int cols = proto::Cols(), cells = 2 * cols;
         if (!g || n < cells) return;
@@ -63,6 +63,10 @@ HOOK_DEFINE_TRAMPOLINE(ViewPhase8Hook) {                    /* 0x3cd5c8 d10143ff
 };
 ```
 - 1-4 players: `view8::split == 0` -> the hook returns after `Orig`, game unchanged.
+- The hook follows the game's decision instead of repeating its test (9 Dec, second version): `0x3cd5c8` writes `R+0x4239 = 2` only in
+  the branch that enables the phases for cells 1-4 and 1 otherwise (whenever R exists) [V static + log]. A mod that makes the game skip
+  the phases (every view every frame, e.g. a 60 fps patch on the layout test of `0x3cd5c8`) then applies to cells 5-8 too; a mod that
+  acts elsewhere (e.g. in `0xafecc8`) would have to be checked.
 - Re-application: not needed [V log]: every R created for a race gets a call of `0x3cd5c8` with R valid before the extras are turned
   on, and the game calls it again at every mode change.
 - The log-only hooks of the measurement (`PhaseAssignHook`, `ViewDrawnHook`) were replaced by this hook plus a log line; the
@@ -106,3 +110,6 @@ HOOK_DEFINE_TRAMPOLINE(ViewPhase8Hook) {                    /* 0x3cd5c8 d10143ff
   with the fix; 8P with the v0.1.0 build (no fix, 6 views per frame) 18-27. Ratio v0.1.0 / now ~ 4/6 views: the frame rate follows the
   views drawn per frame and there is no regression since v0.1.0; the fix gives ~+50% at 8P. The 51-60 frames/s of 5 Nov (8P, STATE.md
   step 2) are not reproduced on today's host [H: measured on another machine or with the PC in a different state].
+- Second version (follows `R+0x4239`), same day: 5P 29-49 frames/s, 8P 24-33, 4P 48-59; skip counter 300/600 on every used cell
+  (5P: 6 cells, 8P: 8 cells), copy pool max 10 / 256. The windows in which the race is being left show frozen states
+  (e.g. `84 ... | 516 ...`): the calc of R no longer runs there, not a defect.
