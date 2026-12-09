@@ -341,10 +341,10 @@ swoop on its kart; the 7c spectator is the controller of the empty cell. Verifie
 To do, in order:
 1. Console test at 5-6 players (P5/P6 as smooth as P1-P4, start swoop of P5/P6 without snap, pause during the intro), then release
    v0.2.1 (ask before tagging), reply to issue #2 (both reporters) and close it.
-2. Remove the build options that are never toggled (keep only MK8DX_LOG, MK8DX_EXCDIAG, MK8DX_MODELDIAG): always-on fixes lose the
-   option (COPY_DE4, ENABLE_EXTRA, GIFT8, PAL8, SEL1ROUND, SEL8B, SLOT_REMAP, P5_HIDE3D, P7_MENU3D8, P7_FLOW8, P7_FORCE8, P7_MENUR8,
-   P7_REC16, P7_RING9, VIEWS), always-off experiments lose option and code (DRAW_IN_SUB0, LYT8, NO7CFIX, P3TEST, P7_EXP8INIT, SPECTOFF),
-   sizes become constants (TEXDESC, P7_KARTWORK, P7_MENUHEAP). Separate commit; check that the machine code is unchanged.
+2. Build options cleanup: done (9 Dec). Only MK8DX_LOG, MK8DX_EXCDIAG and MK8DX_MODELDIAG remain; always-on fixes lost the option,
+   always-off experiments lost option and code (DRAW_IN_SUB0, LYT8, NO7CFIX, P3TEST, P7_EXP8INIT, SPECTOFF), sizes became constants
+   (kTexDesc, kKartWork8, kMenuHeap8). Release machine code identical apart from addresses and one line-number constant. Options named
+   in older notes no longer exist.
 3. Eden performance 5-8P against 4P: closed (9 Dec). Same session: 8P 28-38 frames/s with the fix, 18-27 with v0.1.0 (6 views per
    frame): the frame rate follows the views per frame, no regression (step10_view_phases.md §4).
 

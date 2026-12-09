@@ -19,9 +19,7 @@ LABEL=""; [ "$NAME" = "$REV" ] || LABEL=" $NAME"   # README: "Build: release v0.
 mkdir -p "$HERE/dist"
 find "$HERE/dist" -mindepth 1 -maxdepth 1 -name 'mk8dx-8p-*' ! -name "*-$NAME" ! -name "*-$NAME.zip" -exec rm -rf {} +
 pack() {   # $1 = variant, $2 = MK8DX_LOG
-    env -u MK8DX_VIEWS -u MK8DX_TEXDESC -u MK8DX_GIFT8 -u MK8DX_SEL8B -u MK8DX_P7_MENU3D8 -u MK8DX_P7_REC16 -u MK8DX_P7_FLOW8 \
-        -u MK8DX_SPECTOFF -u MK8DX_NO7CFIX -u MK8DX_LYT8 -u MK8DX_P3TEST -u MK8DX_P7_EXP8INIT -u MK8DX_MODELDIAG \
-        MK8DX_LOG="$2" MK8DX_EXCDIAG=1 "$HERE/scripts/build.sh" >/dev/null
+    env -u MK8DX_MODELDIAG MK8DX_LOG="$2" MK8DX_EXCDIAG=1 "$HERE/scripts/build.sh" >/dev/null
     local OUT="$HERE/dist/mk8dx-8p-$1-$NAME"
     rm -rf "$OUT" "$OUT.zip"; mkdir -p "$OUT/atmosphere/contents/0100152000022000/exefs"
     cp "$HERE/build/exlaunch/deploy/subsdk9" "$HERE/build/exlaunch/deploy/main.npdm" "$OUT/atmosphere/contents/0100152000022000/exefs/"

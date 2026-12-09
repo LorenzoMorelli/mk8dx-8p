@@ -255,9 +255,6 @@ namespace spect {
     /* renderer view of the empty cell: cell 4+j = view 4+j = controller 4+j, the empty cell is the nLocal-th (5P -> 5, 7P -> 7) */
     static int View() { return view8::split && (view8::nLocal & 1) ? view8::nLocal : -1; }
 }
-#ifndef MK8DX_NO7CFIX
-#define MK8DX_NO7CFIX 0   /* test (green bisection): 1 = without ScreenFxFlagHook 0x1088c8 */
-#endif
 HOOK_DEFINE_TRAMPOLINE(ScreenFxFlagHook) {                /* 0x1088c8(sys+0x268, vp): per-view flag with csel on entry 0 if vp >= count:
                                                              with vp 4 it would end up on P1; the empty cell has no on-screen effects. Only the
                                                              final count is redone (tail call 0x108388) */
@@ -460,9 +457,6 @@ HOOK_DEFINE_INLINE(PlayerColorIdxHook) {                  /* 0x86a720 `cmp w20,#
         if (view8::split && l >= 4 && l < 8) ctx->W[20] = l - 4;
     }
 };
-#ifndef MK8DX_PAL8
-#define MK8DX_PAL8 1      /* 0 = P5-P8 with the colours of P1-P4 (step 6b) */
-#endif
 namespace pal8 {   /* step5b step 8: 8-colour palette (report/step5b_plan_p8.md) */
     static bool Local8() { uint8_t* rm = race8::RaceMgr(); return rm && *(int32_t*)(rm + 0x178) > 4; }
 }
@@ -600,7 +594,7 @@ HOOK_DEFINE_TRAMPOLINE(LakituCreateHook) {                /* 0x7e9d40(mgr), 0xd1
         uint16_t desc[4]; int ne = 0;
         for (int j = 0; j < view8::split - 4 && j < 4; j++) {
             const view8::Vp& v = hud8::extraVp[j];
-            bool ok = (v.active | 2) == 3 && v.type == 1 && v.kart >= 0 && v.kart < 12 && 4 + j < MK8DX_VIEWS
+            bool ok = (v.active | 2) == 3 && v.type == 1 && v.kart >= 0 && v.kart < 12 && 4 + j < 8
                       && !mk8dx::Fn<uint8_t* (*)(uint8_t*, int)>(0x7e9a68)(mgr, v.kart);
             Logging.Log("[mk8dx-8p] L3: extra %d active=%d type=%d kart=%d -> %s", j, v.active, v.type, v.kart, ok ? "create" : "skip");
             if (ok) desc[ne++] = (uint16_t)((v.kart & 0xff) | ((4 + j) << 8));    /* byte0 -> +0x169 kart, byte1 -> +0x168 slot */
@@ -782,27 +776,7 @@ HOOK_DEFINE_TRAMPOLINE(RlmSyncHook) {
 
 
 /* ---- step 2C: extra views prototype --------------------------------------------------- */
-#ifndef MK8DX_ENABLE_EXTRA
-#define MK8DX_ENABLE_EXTRA 1 /* 0 = R at 8 views + layers attached but extra views never turned on (crash bisection) */
-#endif
-#ifndef MK8DX_VIEWS
-#define MK8DX_VIEWS 8
-#endif
-#ifndef MK8DX_COPY_DE4
-#define MK8DX_COPY_DE4 1   /* step 6 experiment: copy layer+0xde4 of 3D Sub0 onto the extra layers */
-#endif
-#ifndef MK8DX_P7_MENU3D8
-#define MK8DX_P7_MENU3D8 1       /* step 7 B: 8 KartUnits and 8 3D views in the menu (previews of the 8-player selection); 0 = menu with 4 views */
-#endif
-#ifndef MK8DX_P7_FORCE8
-#define MK8DX_P7_FORCE8 1        /* test A/B: 8 KartUnits in the menu */
-#endif
-#ifndef MK8DX_P7_MENUR8
-#define MK8DX_P7_MENUR8 1        /* test A/B: menu "Main" renderer with 8 views */
-#endif
-#ifndef MK8DX_P7_KARTWORK
-#define MK8DX_P7_KARTWORK 0x30c8000   /* menu KartWork heap with 8 KartUnits (vanilla 0x1864000) */
-#endif
+static constexpr uint32_t kKartWork8 = 0x30c8000;   /* menu KartWork heap with 8 KartUnits (vanilla 0x1864000) */
 namespace m3d8 { static void MenuFrame(uint8_t* m); }   /* step 7 B, defined further down */
 static void DescFrame();   /* step 6d M10, defined further down */
 /* step 11: 0xcf224(mgr) (mgr vt+0xd8) gives every controller i < mgr+0x38 the kart of Scene viewport clamp5(i) and, at race start
@@ -834,7 +808,7 @@ HOOK_DEFINE_TRAMPOLINE(CamCtrlStartHook) {               /* 0xcf224 d10183ff */
     }
 };
 namespace proto {
-    constexpr int Views = MK8DX_VIEWS;            /* 6 or 8 */
+    constexpr int Views = 8;
     constexpr int Extra = Views - 4;
     constexpr int FirstSlot = 14;                 /* free layerSystem slots (capacity 32) */
     static uint8_t* ls; static void* heap; static uint8_t* mgr; static uint8_t* dir; static uint8_t* R; /* current scene "Main" renderer */
@@ -950,9 +924,6 @@ namespace proto {
        into obj+0x68..0x97 the 3x4 VIEW MATRIX (rows R|t) built by 0xc9e54 [measured in Eden: row 0 = (-1,0,0,tx) in all
        controllers, also in the original 3P], not pos/at/up; 0x7d2944 sets the fovy of the projection obj+0x28. From the matrix:
        eye = -R^T t, at = eye - row 2, up = row 1; the director does not apply it (P2): matrix recomputed here. */
-#ifndef MK8DX_SPECTOFF
-#define MK8DX_SPECTOFF 0
-#endif
     static bool CtrlCam(int vp, uint8_t* c, uint8_t* pj) {
         uint8_t* o = spect::Ctrl(vp);
         if (!o || *(int32_t*)(o + 0xe8) == 0) return false;                   /* mode 0: the cell shows the kart camera */
@@ -998,7 +969,7 @@ namespace proto {
         DescFrame();
         /* turned on only if attached to the current renderer (turning them on while detached during the scene change crashes) */
         bool attached = R && layer[0] && *(uint8_t**)(layer[0] + 0x1020) == R;
-        bool want = Used() > 0 && MK8DX_ENABLE_EXTRA && rlm::sceneType == 3 && mode >= 2 && attached;   /* N2: only with 5-8 locals */
+        bool want = Used() > 0 && rlm::sceneType == 3 && mode >= 2 && attached;   /* N2: only with 5-8 locals */
         if (want != active) {
             active = want;
             for (int j = 0; j < Extra; j++) { mk8dx::Fn<EnableFn>(0x6651a8)(layer[j], want && j < Used());
@@ -1022,7 +993,7 @@ namespace proto {
                 if (hud8::layer2d[j]) mk8dx::Fn<EnableFn>(0x6651a8)(hud8::layer2d[j], on2);
             }
         }
-        /* measurement common to all builds (also MK8DX_VIEWS=4 = 4P reference): frames/s in race and memory */
+        /* measurement common to all builds (also the 4P reference): frames/s in race and memory */
         static unsigned long gFrames, gFrames0; static uint64_t gTick0;
         if (rlm::sceneType == 3) {
             gFrames++;
@@ -1065,7 +1036,7 @@ namespace proto {
         {
             uint8_t* s0 = sub[0];
             static unsigned long dlog;
-            if (MK8DX_COPY_DE4) for (int j = 0; j < Used(); j++) {      /* only bit 0x2 (hidden in capture) and 0x4 (view flag) */
+            for (int j = 0; j < Used(); j++) {      /* only bit 0x2 (hidden in capture) and 0x4 (view flag) */
                 uint16_t* d = (uint16_t*)(layer[j] + 0xde4); *d = (*d & ~0x6) | (*(uint16_t*)(s0 + 0xde4) & 0x6);
             }
             /* H2: the RaceView4..7 pages must be opened like 0..3 (test: same opener 0x8bb3e0 with RaceView0's argument) */
@@ -1097,7 +1068,7 @@ namespace proto {
                 Logging.Log("[mk8dx-8p] draw: Sub0 fl78=%x de4=%x b80=%02x%02x%02x%02x 218=%p prio=%d | extra0 fl78=%x de4=%x b80=%02x%02x%02x%02x 218=%p prio=%d copy=%d",
                             *(uint32_t*)(s0 + 0x78), *(uint16_t*)(s0 + 0xde4), s0[0x80], s0[0x81], s0[0x82], s0[0x83], *(void**)(s0 + 0x218), *(int32_t*)(s0 + 0x88),
                             *(uint32_t*)(layer[0] + 0x78), *(uint16_t*)(layer[0] + 0xde4), layer[0][0x80], layer[0][0x81], layer[0][0x82], layer[0][0x83],
-                            *(void**)(layer[0] + 0x218), *(int32_t*)(layer[0] + 0x88), MK8DX_COPY_DE4);
+                            *(void**)(layer[0] + 0x218), *(int32_t*)(layer[0] + 0x88), 1);
         }
         /* H1: 2D layers Sub0..3 (slots 6..9 of the layerSystem) on cells 0..3; camera x2 for 8P (640x720 layout on 320x360) */
         if (ls) {
@@ -1131,7 +1102,7 @@ namespace proto {
             int k = empty ? 0 : view8::split ? view8::kartOf[4 + j] : 4 + j;
             memcpy(proj[j], m + 0x238, 0xc0);
             /* camera of the cell's own controller while it is active (start swoop, spectator), otherwise the kart descriptor */
-            bool own = view8::split && !(empty && MK8DX_SPECTOFF) && CtrlCam(4 + j, cam[j], proj[j]);   /* MK8DX_SPECTOFF=1: test only */
+            bool own = view8::split && CtrlCam(4 + j, cam[j], proj[j]);
             bool real = own || DescCam(k, cam[j], proj[j]);                /* empty cell fallback = type 1 extra viewport on kart 0 */
             if (!real) KartCam(k, cam[j]);                                 /* fallback: kart pose */
             static int lastOwn[4] = {-1, -1, -1, -1};
@@ -1193,7 +1164,7 @@ HOOK_DEFINE_TRAMPOLINE(RenderSceneCreateHook) {
         const char* s = name ? reinterpret_cast<const char*>(name[1]) : nullptr;
         bool main = s && s[0] == 'M' && s[1] == 'a' && s[2] == 'i' && s[3] == 'n' && s[4] == 0;
         int before = arg ? arg[0] : -1;
-        if (main && arg && arg[0] == 4 && (rlm::sceneType == 3 || (MK8DX_P7_MENU3D8 && MK8DX_P7_MENUR8 && rlm::sceneType == 1))) arg[0] = proto::Views;
+        if (main && arg && arg[0] == 4 && (rlm::sceneType == 3 || rlm::sceneType == 1)) arg[0] = proto::Views;
         if (main && proto::active) { /* turns off the extra views before the renderer is recreated */
             proto::active = false;
             for (int j = 0; j < proto::Extra; j++) mk8dx::Fn<proto::EnableFn>(0x6651a8)(proto::layer[j], false);
@@ -1242,14 +1213,12 @@ static void DescFrame() {                  /* from SegFrameHook, once per frame 
 }
 /* step 6d T11 (report/step6d_flash_root.md §15): number of texture descriptors of the device ([cfg+8] -> dev+0xb0, 0x6044f8). The memory
    pool (0x604640) and the dynamic ring (0x628a90: power of 2 <= total - static) are sized from this value.
-   MK8DX_TEXDESC > 0: value imposed before creation if greater (0 = game value). */
-#ifndef MK8DX_TEXDESC
-#define MK8DX_TEXDESC 16640   /* game: 8492 (ring 8192); in 8-player race ~8250 dynamic descriptors are needed */
-#endif
+   kTexDesc: value imposed before creation if greater. */
+static constexpr uint32_t kTexDesc = 16640;   /* game: 8492 (ring 8192); in 8-player race ~8250 dynamic descriptors are needed */
 HOOK_DEFINE_TRAMPOLINE(GfxDeviceCtorHook) {   /* 0x6044a8 a9be4ff4 (device, cfg): cfg+8 texture descriptors */
     static void Callback(uint8_t* dev, uint8_t* cfg) {
         uint32_t n0 = *(uint32_t*)(cfg + 8);
-        if (MK8DX_TEXDESC > 0 && (uint32_t)MK8DX_TEXDESC > n0) *(uint32_t*)(cfg + 8) = MK8DX_TEXDESC;
+        if (kTexDesc > n0) *(uint32_t*)(cfg + 8) = kTexDesc;
         Orig(dev, cfg);
         Logging.Log("[mk8dx-8p] 6d T11 device=%p texture descriptors %u -> %u (sampler %u) lr=main+%lx", dev, n0, *(uint32_t*)(dev + 0xb0),
                     *(uint32_t*)(dev + 0xb4), (uintptr_t)__builtin_return_address(0) - mk8dx::Base());
@@ -1288,7 +1257,7 @@ HOOK_DEFINE_TRAMPOLINE(ModelCreateHook) {
            every model is born visible in all views (coins and ghosts in cells 5-8, screenshot 23:54). 0x68fa38 = per-shape mask */
         /* 6 Nov 2026: on console some models leave 0x69bb0c (succeeded, 8 views) with the shape array model+0x28 still null
            (attached later): 0x68fa38 read [0] -> crash at startup (PC 0x68fac8, FAR 0). Like the game: mask only with shapes present. */
-        if (MK8DX_P7_MENU3D8 && rlm::sceneType != 3 && model && (r & 1) && before == 4 && model[0xe0] >= 8 && *(uint64_t*)(model + 0x28))
+        if (rlm::sceneType != 3 && model && (r & 1) && before == 4 && model[0xe0] >= 8 && *(uint64_t*)(model + 0x28))
             for (int b = 4; b < 8; b++) mk8dx::Fn<void (*)(uint8_t*, bool, int)>(0x68fa38)(model, false, b);
         proto::models++;
         if (before == 4) proto::modelsWide++;
@@ -1953,9 +1922,6 @@ namespace p5 {                   /* step 5b step 5: state (the rest further belo
 /* ---- step 5c option B (report/step5c_8pl_plan.md §3): Multi selection tied to the 8pl page 0x12 with a second set of controls
  * (like p5 for the kart), chosen when the page opens (0x8bb3e8) before the cursor restore and the onEnter; 3D previews at 8
  * tied to the open page (option A). 0 = step 4 behaviour (0x12 overlaid on 0x16). */
-#ifndef MK8DX_SEL8B
-#define MK8DX_SEL8B 0
-#endif
 namespace sel8b {
     static bool on;                              /* PageEnterHook installed */
     static uint8_t* built;                       /* selection with set B built (nullptr = no) */
@@ -1971,12 +1937,8 @@ namespace sel8 {
     static constexpr const char* kPageLyt6 = "mn_Page_Lyt_CharaParts_6pl";
     static constexpr const char* kPageLyt8 = "mn_Page_Lyt_CharaParts_8pl";
     static int built;                                    /* slots of the CharaParts layout built: 4 / 6 / 8 */
-#ifndef MK8DX_LYT8
-#define MK8DX_LYT8 0      /* 0 = by N at construction time (ineffective: the menu builds the pages with N=1); 6/8 = forced layout */
-#endif
     static int Slots() {
-        if (MK8DX_LYT8 == 8 || MK8DX_LYT8 == 6) return MK8DX_LYT8;
-        int n = menu8::LocalCount(); return (n >= 7 && n <= 8) ? 8 : (n >= 5 ? 6 : 4);
+                int n = menu8::LocalCount(); return (n >= 7 && n <= 8) ? 8 : (n >= 5 ? 6 : 4);
     }
 }
 /* 0x4be8d0 (onCreate CharaParts): the game sets the "side" animation of the L_Name panels only for 2 or 4 (0x4bed2c:
@@ -1988,7 +1950,7 @@ HOOK_DEFINE_TRAMPOLINE(CharaPartsCreateHook) {
         int32_t cid = *(int32_t*)(page + 0xe8);
         if (!((cid == 0x16 && sel8::built > 4) || (p4::on && cid == p4::kNamesId))) return;
         if (p5::on && cid == p4::kNamesId) { int32_t k = 0x31; p5::BuildB(mk8dx::Fn<uint8_t* (*)(int32_t*)>(0x8bf0ec)(&k)); }
-        if (MK8DX_SEL8B && sel8b::on && cid == p4::kNamesId) sel8b::BuildB(page);      /* step 5c H2: set B of the selection on 0x12 */
+        if (sel8b::on && cid == p4::kNamesId) sel8b::BuildB(page);      /* step 5c H2: set B of the selection on 0x12 */
         int n = *(int32_t*)(page + 0x1e8); uint8_t** arr = *(uint8_t***)(page + 0x1f0);
         uint8_t* part = *(uint8_t**)(page + 0x1d0);
         Logging.Log("[mk8dx-8p] A1: CharaParts created: part=%p layout=%p L_Name=%d", part, part ? *(void**)(part + 0x40) : nullptr, n);
@@ -2119,9 +2081,6 @@ namespace sel8 {
         {0x4c4528, 0xb9490508, 0xb94a2908},   /* kart     ldr w8, [x8, #0x904] */
     };
 }
-#ifndef MK8DX_P3TEST
-#define MK8DX_P3TEST 0    /* 1 = step 3 test: 8 cursors in 5-8P at round 1, P5-P8 events discarded */
-#endif
 /* step5b step 3 (p3_verify.py on main.bin): 20 `cmp #4` clamps -> `#8` with a PRE hook on the cmp (sorgente := V(cur,p)) */
 namespace cur8 {
     struct C { uint32_t off, orig, repl; };
@@ -2467,7 +2426,7 @@ HOOK_DEFINE_TRAMPOLINE(Cur8FocusFrameHook) {               /* 0x8bd6d8(mgr) per 
     static void Callback(uint8_t* mgr) {
         Orig(mgr);
         if (cur8::wideCur) cur8::FocusExtra(mgr);
-        if (MK8DX_SEL8B) sel8b::Frame(mgr);                  /* step 5c H7 (open pages) + measurement M2 */
+        sel8b::Frame(mgr);                  /* step 5c H7 (open pages) + measurement M2 */
     }
 };
 HOOK_DEFINE_TRAMPOLINE(Cur8SetFocusHook) {                 /* 0x8bd5f8(mgr, p, page) */
@@ -2513,18 +2472,6 @@ HOOK_DEFINE_TRAMPOLINE(Cur8GfxEnableHook) {                /* 0x49ab68(cp, b) */
         for (int i = 0; i < 4; i++) { uint8_t* g = *(uint8_t**)(cp + 0x210 + 8 * i); if (g) mk8dx::Fn<void (*)(uint8_t*, bool)>(0x8ae098)(g + 0x30, b); }
     }
 };
-#if MK8DX_P3TEST
-HOOK_DEFINE_TRAMPOLINE(Cur8TestEventHook) {                /* 0x4bbd18 vt92 selection (page, event): ev+0x2c = slot/pad */
-    static void Callback(uint8_t* page, uint8_t* ev) {
-        uint32_t p = *(uint32_t*)(ev + 0x2c);
-        if (p >= 4 && p < 8 && cur8::Wide(*(uint8_t**)(page + 0x1b0))) {
-            static int n; if (n++ < 24) Logging.Log("[mk8dx-8p] cur8 TEST: event id %d type %d of P%d discarded", *(int32_t*)(ev + 0x8), *(int32_t*)(ev + 0x28), p + 1);
-            return;
-        }
-        Orig(page, ev);
-    }
-};
-#endif
 
 /* ---- step 5b step 2 (report/step5b_plan_p2.md): CharaList pages (0x28..0x2b, variants window) for slots 4..7 on
  * free ids 01/02/5e/64, remapped by return address in 0x8bf0ec; link +0x660[4] -> +0xa68[8], code +0x928[4] -> +0xba8[8],
@@ -2632,7 +2579,7 @@ HOOK_DEFINE_TRAMPOLINE(MenuPagesSetupHook) {                         /* 0x40476c
         cw8::ready = false;
         p4::reg = false; p4::namesOpen = false;
         p5::built = nullptr; p5::isB = false; p5::fromSel = false;
-        if (MK8DX_SEL8B) { sel8b::built = nullptr; sel8b::isB = false; sel8b::selPg = nullptr; sel8b::entered = nullptr;   /* step 5c H8 */
+        { sel8b::built = nullptr; sel8b::isB = false; sel8b::selPg = nullptr; sel8b::entered = nullptr;   /* step 5c H8 */
                            sel8b::selOpen = sel8b::kartOpen = false; }
         if (p4::on) {                                                /* step 4: 8pl CharaParts names page on id 0x12 */
             uint8_t* tab = mk8dx::Fn<uint8_t* (*)()>(0x8bcc5c)();
@@ -2831,9 +2778,6 @@ namespace p4 {
     };
 }
 /* ---- step 5b step 4 (report/step5b_plan_p4.md): Multi selection in a single round, kart still in two rounds ---- */
-#ifndef MK8DX_SEL1ROUND
-#define MK8DX_SEL1ROUND 1        /* 0 = two-round selection S5.4 (previous behavior) */
-#endif
 namespace cfg8 {                 /* shadow of the 13 int[4] cfg+0x1fb4..+0x2083 for indexes 4..7 (RAM only) */
     alignas(16) static int32_t sh[13 * 4];
     static uint32_t hits;
@@ -2983,7 +2927,7 @@ HOOK_DEFINE_TRAMPOLINE(CharselExitHook) {          /* 0x4bb6a0 vt84 (0x8bb368 ->
     static void Callback(uint8_t* page) {
         uint8_t* l = *(uint8_t**)(page + 0x168); int32_t dest = l ? *(int32_t*)(l + 0xc) : -1;   /* as in 0x8ba5a0 */
         Orig(page);
-        if (MK8DX_SEL8B && *(int32_t*)(page + 0xe8) == 0x2e && sel8b::isB && sel8b::built == page) {   /* step 5c H4: set B */
+        if (*(int32_t*)(page + 0xe8) == 0x2e && sel8b::isB && sel8b::built == page) {   /* step 5c H4: set B */
             if ((dest >= 0x28 && dest <= 0x2b) || cw8::SlotOfId(dest) >= 0) return;
             if (dest >= 0x2f && dest <= 0x31) p5::fromSel = true;
             cur8::SetWide(page, false, 0);               /* 0x12 was closed by 0x4bb718 (or stays open towards the kart, 0x4bb6dc) */
@@ -3042,12 +2986,6 @@ HOOK_DEFINE_INLINE(P8dPartHook) {    /* 0x4bc320 910e3e1 add x1, sp, #0x38 (x0 =
    jump to 0 in the loading thread (0x618610 -> 0x8830d8 -> 0x16f100 ... 0x122e84 -> 0x690034): from there no loading completes
    anymore (frozen previews). The NULL result ends up in obj+0x50 and 0x11dc0c reads it right away at [x0+0x10] (= the Read64 @0x10 of the 8-player race). */
 namespace m3d8 { static void DumpUnits(const char* tag); static uint8_t* CurHeap(); static size_t MaxAlloc(uint8_t* h); static uint8_t* Dir(); static uint8_t* Unit(uint8_t* d, int i); }   /* defined further below */
-#ifndef MK8DX_P7_RING9
-#define MK8DX_P7_RING9 1   /* step 7 B S4: menu Body/Wing ring from 5 to 9 entries (requires REC16) */
-#endif
-#ifndef MK8DX_P7_REC16
-#define MK8DX_P7_REC16 MK8DX_P7_MENU3D8   /* step 7 B S1-S3 (report/step7b_records_plan.md): loader model lists from 12 to 16 records */
-#endif
 namespace rec16 {   /* records 12..15 of each list at the tail of sys (0x9a50 -> 0xb4f0); records 0..11 stay where they are */
     enum { K1, K2, K2B, K3, KARM };
     struct LD { const char* name; uint32_t base, S, ext, cur, heap, loaded, ref, used, name_, nameBuf, ring, ringN, parts, nParts; int key;
@@ -3358,10 +3296,10 @@ namespace ring9 {
     }
 }
 #define REC_RINGFILL(N) HOOK_DEFINE_TRAMPOLINE(N) { static void Callback(uint8_t* list, uint64_t size, void* parent, void* x3, void* name, void* x5) { \
-    Orig(list, size, parent, x3, name, x5); RecRingFill(list); if (rec16::ready && MK8DX_P7_RING9) ring9::Fill(list, size, parent); } };
-#define REC_RINGDOWN(N) HOOK_DEFINE_TRAMPOLINE(N) { static void Callback(uint8_t* list) { Orig(list); RecRingDown(list); if (rec16::ready && MK8DX_P7_RING9) ring9::Down(list); } };
+    Orig(list, size, parent, x3, name, x5); RecRingFill(list); if (rec16::ready) ring9::Fill(list, size, parent); } };
+#define REC_RINGDOWN(N) HOOK_DEFINE_TRAMPOLINE(N) { static void Callback(uint8_t* list) { Orig(list); RecRingDown(list); if (rec16::ready) ring9::Down(list); } };
 #define RING_PART0(N, L) HOOK_DEFINE_TRAMPOLINE(N) { static uintptr_t Callback(uint8_t* rec, int32_t part, uint8_t* x2) { \
-    return (part != 0 || !rec16::ready || !MK8DX_P7_RING9 || !*(void**)(rec + 0x98)) ? Orig(rec, part, x2) : ring9::Part0(L, rec, x2); } };
+    return (part != 0 || !rec16::ready || !*(void**)(rec + 0x98)) ? Orig(rec, part, x2) : ring9::Part0(L, rec, x2); } };
 RING_PART0(RingPart0BodyHook, 0)   /* 0x89d668 d101c3ff (record, part, x2): vt+0x10 of the Body record */
 RING_PART0(RingPart0WingHook, 1)   /* 0x89dae4 d101c3ff: Wing */
 REC_RINGFILL(RecRingFillBodyHook)   /* 0x884f2c d10383ff (list, size, parent, x3, name) */
@@ -3533,9 +3471,6 @@ namespace p5 {
     };
 }
 /* ---- step 5b step 5 (report/step5b_plan_p5.md): kart page with 8 slots in a single turn (set B on the names page 0x12) ---- */
-#ifndef MK8DX_P5_HIDE3D
-#define MK8DX_P5_HIDE3D 1        /* 1 = in single turn the 4 3D models (Multi positions) are hidden */
-#endif
 /* ---- step 7 B (report/step7b_plan.md): 3D previews for 8 in the selection. Stage 0 = log probes + pedestals hidden in single turn */
 namespace m3d8 {
     static uint8_t* CurHeap(); static size_t MaxAlloc(uint8_t* h); extern uint8_t* heapResident;
@@ -3627,9 +3562,9 @@ namespace m3d8 {
     static constexpr float kShX = 0.25f;                /* 160/640 */
     static constexpr float kShY[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
     static constexpr float kCellH = 160.0f, kRow0Y = 554.0f;   /* y0 (from the bottom) of row 0; row r: kRow0Y - 160 r */
-    static bool N8() { uint8_t* d = Dir(); return MK8DX_P7_MENU3D8 && d && *(int32_t*)(d + 0xc0) >= 8; }
+    static bool N8() { uint8_t* d = Dir(); return d && *(int32_t*)(d + 0xc0) >= 8; }
     static bool On8() { return N8() && p4::one && (frames - stamp <= 3                     /* per-frame stamp (vt84, state 4) */
-                               || (MK8DX_SEL8B && (sel8b::selOpen || sel8b::kartOpen) && frames - sel8b::openAt <= 3)); }   /* step 5c H7 */
+                               || ((sel8b::selOpen || sel8b::kartOpen) && frames - sel8b::openAt <= 3)); }   /* step 5c H7 */
     static uint8_t* sub0;                               /* step 5c M2: sub3d[0] of the last MenuFrame (log only) */
     static void Stamp() { stamp = frames; }
     static void MakePresets() {
@@ -3676,12 +3611,7 @@ namespace m3d8 {
     static uint8_t* CurHeap() { uintptr_t g = *(uintptr_t*)(mk8dx::Base() + 0x12f9e48); return g ? mk8dx::Fn<uint8_t* (*)(void*)>(0x609f64)(*(void**)g) : nullptr; }
     static size_t MaxAlloc(uint8_t* h) { if (!h) return 0; auto f = reinterpret_cast<size_t (*)(void*, int)>(*(uintptr_t*)(*(uintptr_t*)h + 0x80)); return f(h, 8); }   /* vt+0x80 like 0x605188 */
 }
-#ifndef MK8DX_P7_MENUHEAP
-#define MK8DX_P7_MENUHEAP 0x10000000   /* heap of the menu scene with 8 KartUnits (original 0xd200000) */
-#endif
-#ifndef MK8DX_P7_EXP8INIT
-#define MK8DX_P7_EXP8INIT 0      /* measurement (report/step7b_menu8.md §4): 8 resource slots prepared at menu init */
-#endif
+static constexpr size_t kMenuHeap8 = 0x10000000;   /* heap of the menu scene with 8 KartUnits (original 0xd200000) */
 namespace m3d8 { uint8_t* heapResident; }
 HOOK_DEFINE_TRAMPOLINE(HeapCreateHook) {                  /* 0x605130 f81b0ff9 (size, name {vt, char*}, parent, alignment, w4, w5): log only */
     static uint8_t* Callback(size_t sz, void** name, uint8_t* parent, int32_t al, int32_t w4, int32_t w5) {
@@ -3691,12 +3621,12 @@ HOOK_DEFINE_TRAMPOLINE(HeapCreateHook) {                  /* 0x605130 f81b0ff9 (
         /* heap of the menu scene (task, created by 0x603290 with the size of the task entry): 0xd200000 is enough for 4 KartUnits; with 8
            ~35 MiB more are needed (KartWork x2, 4 resource slots) otherwise HeapResident (100 MiB, 0x425c9c) does not fit and the heap runs out
            (eden_log_heap_exp0.txt: allocatable 0 after the menu) */
-        if (MK8DX_P7_MENU3D8 && rlm::sceneType == 1 && sz == 0xd200000 && nm && nm[0] == 'T' && nm[4] == 'H' &&
+        if (rlm::sceneType == 1 && sz == 0xd200000 && nm && nm[0] == 'T' && nm[4] == 'H' &&
             (uintptr_t)__builtin_return_address(0) - mk8dx::Base() == 0x603290) {
-            sz = MK8DX_P7_MENUHEAP; Logging.Log("[mk8dx-8p] heap: menu scene 0xd200000 -> 0x%lx", (unsigned long)sz); }
+            sz = kMenuHeap8; Logging.Log("[mk8dx-8p] heap: menu scene 0xd200000 -> 0x%lx", (unsigned long)sz); }
         /* step 7 B S2: startup TaskHeap (parent of BackgroundLoad, 16 MiB free after it: eden_log_rec_s0.txt) +0x3a00000 like
            BackgroundLoad 0x13b00000 -> 0x17500000 (records 12..15 of 6 lists, 0x38851e4) */
-        if (MK8DX_P7_REC16 && rec16::sizeOk && rlm::sceneType == -1 && sz == 0x15b00000 && nm && nm[0] == 'T' && nm[4] == 'H' &&
+        if (rec16::sizeOk && rlm::sceneType == -1 && sz == 0x15b00000 && nm && nm[0] == 'T' && nm[4] == 'H' &&
             (uintptr_t)__builtin_return_address(0) - mk8dx::Base() == 0x603290) {
             sz = 0x19500000; Logging.Log("[mk8dx-8p] heap: startup TaskHeap 0x15b00000 -> 0x%lx", (unsigned long)sz); }
         uint8_t* h = Orig(sz, name, parent, al, w4, w5);
@@ -3741,7 +3671,7 @@ HOOK_DEFINE_TRAMPOLINE(KartDirInitHook) {                  /* 0x13d778 d10303ff:
         { uint8_t* h = m3d8::CurHeap(); Logging.Log("[mk8dx-8p] m3d8: current heap %p max allocatable 0x%lx", h, (unsigned long)m3d8::MaxAlloc(h)); }
         /* original flow with N = 8 (report/step7b_menu8.md): the game gets here with settings+0x180 = 8 on its own (default locals 8,
            count limit 8). The only capacity extension during init: the KartWork heap (constant for 4 units). */
-        m3d8::init8 = MK8DX_P7_MENU3D8 && st && *(int32_t*)(st + 8) == 5 && n0 == 8;
+        m3d8::init8 = st && *(int32_t*)(st + 8) == 5 && n0 == 8;
         if (!m3d8::init8) { Orig(dir); Logging.Log("[mk8dx-8p] m3d8 KartDirInit -> n=%d KartWork free 0x%lx", *(int32_t*)(dir + 0xc0),
                                                     (unsigned long)m3d8::MaxAlloc(*(uint8_t**)(dir + 0xd0))); return; }
         Orig(dir);
@@ -3759,7 +3689,7 @@ HOOK_DEFINE_TRAMPOLINE(KartDirInitHook) {                  /* 0x13d778 d10303ff:
         Logging.Log("[mk8dx-8p] m3d8: after init KartWork free 0x%lx, current heap free 0x%lx", (unsigned long)m3d8::MaxAlloc(*(uint8_t**)(dir + 0xd0)),
                     (unsigned long)m3d8::MaxAlloc(m3d8::CurHeap()));
         Logging.Log("[mk8dx-8p] m3d8 KartDirInit -> n=%d e9=%d ea=%d heap=%p (KartWork 0x%x) mem=%lu KiB", *(int32_t*)(dir + 0xc0), dir[0xe9], dir[0xea],
-                    *(void**)(dir + 0xd0), MK8DX_P7_KARTWORK, (unsigned long)(used >> 10));
+                    *(void**)(dir + 0xd0), kKartWork8, (unsigned long)(used >> 10));
     }
 };
 HOOK_DEFINE_TRAMPOLINE(KartResHook) {                      /* 0x89fc4c f81e0ff3 (kart): 0x8659ec(raceMgr+0x58[raceMgr+0x1cc[kart]]) = 0x884b50(sys, e+0x230);
@@ -3781,7 +3711,7 @@ HOOK_DEFINE_TRAMPOLINE(KartResHook) {                      /* 0x89fc4c f81e0ff3 
 HOOK_DEFINE_TRAMPOLINE(ResReqHook) {                       /* 0x884bd8 fc1a0fe8 (sys, flag, settings, n): resources for the descriptors < n with type 0 */
     static void Callback(void* sys, bool f, void* st, int32_t n) {
         size_t a = m3d8::MaxAlloc(m3d8::CurHeap());
-        int32_t m = (m3d8::init8 && n > 4 && !MK8DX_P7_EXP8INIT) ? 4 : n;
+        int32_t m = (m3d8::init8 && n > 4) ? 4 : n;
         Orig(sys, f, st, m);
         if (m3d8::init8 && f && sys) { m3d8::resSys = (uint8_t*)sys; m3d8::resHeap = m3d8::CurHeap(); m3d8::loadersReady = false; }
         Logging.Log("[mk8dx-8p] m3d8: 0x884bd8 n=%d -> %d, current heap 0x%lx -> 0x%lx", n, m, (unsigned long)a, (unsigned long)m3d8::MaxAlloc(m3d8::CurHeap()));
@@ -3802,7 +3732,7 @@ HOOK_DEFINE_TRAMPOLINE(DirGroupInitHook) {                /* 0x7e4008 a9bd57f6 (
     static void Callback(uint8_t* node, void* arg) {
         uint8_t* st = m3d8::Settings(); uint8_t* sc = mk8dx::Fn<uint8_t* (*)()>(0x7e7434)();
         uint8_t* dg = sc ? *(uint8_t**)(sc + 0x190 + 4 * 8) : nullptr;
-        bool force = MK8DX_P7_MENU3D8 && node && node == dg && st && *(int32_t*)(st + 8) == 5 && *(int32_t*)(st + 0x180) == 4;
+        bool force = node && node == dg && st && *(int32_t*)(st + 8) == 5 && *(int32_t*)(st + 0x180) == 4;
         if (force) *(int32_t*)(st + 0x180) = 8;
         Orig(node, arg);
         if (force) { *(int32_t*)(st + 0x180) = 4; Logging.Log("[mk8dx-8p] m3d8: init of group dg %p with settings+0x180 = 8", node); }
@@ -3810,7 +3740,7 @@ HOOK_DEFINE_TRAMPOLINE(DirGroupInitHook) {                /* 0x7e4008 a9bd57f6 (
 };
 namespace m3d8 {   /* init of the per-kart managers of group dg that size their arrays with settings+0x180 (4 in the menu) */
     static bool Force8Begin() { uint8_t* st = Settings();
-        bool f = MK8DX_P7_MENU3D8 && st && *(int32_t*)(st + 8) == 5 && *(int32_t*)(st + 0x180) == 4; if (f) *(int32_t*)(st + 0x180) = 8; return f; }
+        bool f = st && *(int32_t*)(st + 8) == 5 && *(int32_t*)(st + 0x180) == 4; if (f) *(int32_t*)(st + 0x180) = 8; return f; }
     static void Force8End(bool f, const char* who) { if (!f) return; *(int32_t*)(Settings() + 0x180) = 4;
         static int n; if (n++ < 12) Logging.Log("[mk8dx-8p] m3d8: init %s with settings+0x180 = 8", who); }
 }
@@ -3823,7 +3753,7 @@ HOOK_DEFINE_TRAMPOLINE(KartMgrInitHook) {                 /* 0x86d918 f81c0ff7 (
                                                               read by KartUnits 6..7 at 0x182cf0 past the end (intermittent null reads 0x150c7c) */
     static void Callback(uint8_t* self) {
         uint8_t* st = m3d8::Settings();
-        bool force = MK8DX_P7_MENU3D8 && st && *(int32_t*)(st + 8) == 5 && *(int32_t*)(st + 0x180) == 4;
+        bool force = st && *(int32_t*)(st + 8) == 5 && *(int32_t*)(st + 0x180) == 4;
         if (force) *(int32_t*)(st + 0x180) = 8;
         Orig(self);
         if (force) *(int32_t*)(st + 0x180) = 4;
@@ -3852,7 +3782,6 @@ HOOK_DEFINE_TRAMPOLINE(MenuPartsResetHook) {              /* 0x490828 d10143ff: 
         uint8_t* rm = mk8dx::Fn<uint8_t* (*)()>(0x8ace28)();
         { static int k; if (k++ < 20) Logging.Log("[mk8dx-8p] m3d8: 0x490828(%p vt=main+%lx) from main+%lx locals=%d sceneType=%d", self, self ? *(uintptr_t*)self - mk8dx::Base() : 0,
                                                   (uintptr_t)__builtin_return_address(0) - mk8dx::Base(), rm ? *(int32_t*)(rm + 0x178) : -1, rlm::sceneType); }
-        if (!MK8DX_P7_MENU3D8) return;
         if (!rm || *(int32_t*)(rm + 0x178) <= 4) return;
         for (int s = 4; s < 8; s++) {
             int32_t z = 0;
@@ -3881,7 +3810,7 @@ HOOK_DEFINE_TRAMPOLINE(UnitRebuildDiagHook) {             /* 0x16eddc a9bd57f6 (
     }
 };
 HOOK_DEFINE_INLINE(KartWorkSizeHook) {                     /* 0x13da28 f9000be8 (after the csel 0x13da24): x0 = KartWork heap size */
-    static void Callback(exl::hook::InlineCtx* ctx) { if (m3d8::init8) ctx->X[0] = MK8DX_P7_KARTWORK; }
+    static void Callback(exl::hook::InlineCtx* ctx) { if (m3d8::init8) ctx->X[0] = kKartWork8; }
 };
 HOOK_DEFINE_TRAMPOLINE(MenuKartCfgHook) {                  /* 0x13e59c d10103ff: (dir, n seats, &arg), unrolled over 4 objects */
     static void Callback(uint8_t* dir, int32_t n, int32_t* arg) {
@@ -3938,7 +3867,7 @@ namespace m3d8 {
         bool on = On8() && attached;
         uint8_t** sub = *reinterpret_cast<uint8_t***>(m + 0x128);
         if (!sub) return;
-        if (MK8DX_SEL8B) sub0 = sub[0];
+        sub0 = sub[0];
         if (on != shown) {
             shown = on;
             for (int j = 0; j < 4; j++) if (proto::layer[j]) mk8dx::Fn<proto::EnableFn>(0x6651a8)(proto::layer[j], on);
@@ -4046,7 +3975,7 @@ namespace p5 {
     static uint8_t* PcCtl(int i) { uint8_t* pc = cur8::GfxPage() ? mk8dx::Fn<uint8_t* (*)()>(0x8bf2c8)() : nullptr;
                                    return pc ? *(uint8_t**)(pc + 0x1d0 + (i < 4 ? i : i + 4) * 8) : nullptr; }
     static void Hide3D() { if (m3d8::N8()) { m3d8::Stamp(); return; }   /* step 7 B: with 8 KartUnits the previews stay */
-                           if (MK8DX_P5_HIDE3D) { for (int i = 0; i < 4; i++) mk8dx::Fn<void (*)(int, bool)>(0x14a7ac)(i, false);
+                           { for (int i = 0; i < 4; i++) mk8dx::Fn<void (*)(int, bool)>(0x14a7ac)(i, false);
                                                    m3d8::HidePedestals(); } }   /* step 7 B stage 0: also the BaseTable */
     static uint8_t* ChangeGrp(uint8_t* pg) {                 /* group 0 of the root part: like 0x4bb538..0x4bb544 */
         uint8_t* part = pg ? *(uint8_t**)(pg + 0x1d0) : nullptr; uint8_t** a = part ? *(uint8_t***)(part + 0x70) : nullptr;
@@ -4084,9 +4013,6 @@ P5_PCFIX(Cancel, 22) /* 0x4c2ba4 */  P5_PCFIX(Confirm, 21) /* 0x4c2fa0 */
  *   flags +0x20a[4] -> +0x368[8], controls +0x218 -> +0x370, frames +0x238 -> +0x3b0, Unlock effects (4 pairs at stride 0x10)
  *   +0x268/+0x2a8/+0x2e8/+0x328 -> +0x3f0/+0x470/+0x4f0/+0x570; counts `orr #4` and limits `cmp #4` -> 8; external writers: kart 0x4c2658/
  *   0x4c26cc/0x4c2748 (+0x238 for +0x39c panels) and character gift 0x4b8a00. Parts loops unrolled to 4 -> hook (flag, focus, 0x14b824). */
-#ifndef MK8DX_GIFT8
-#define MK8DX_GIFT8 1   /* 0 = original Present page with 4 gifts (for bisection only) */
-#endif
 namespace gift8 {
     struct C { uint32_t off, orig, repl; };
     static bool on;
@@ -4310,7 +4236,7 @@ namespace p4 {
         }
     }
     static void CalcOne(int n, bool multi) {   /* (code moved from CharselEnterHook, unchanged) */
-        p4::one = MK8DX_SEL1ROUND && p4::on && multi && padui::active8 && cur8::on && cw8::ready && n > 4 && n <= 8 && p4::Names();
+        p4::one = p4::on && multi && padui::active8 && cur8::on && cw8::ready && n > 4 && n <= 8 && p4::Names();
         if (p4::on && multi && n > 4 && !p4::one) {                           /* diagnostics: why not single round */
             int32_t id = p4::kNamesId; uint8_t* pg = mk8dx::Fn<uint8_t* (*)(int32_t*)>(0x8bf0ec)(&id);
             Logging.Log("[mk8dx-8p] p4: NOT single round: active8=%d cur8=%d cw8=%d reg=%d 0x8bf0ec(0x12)=%p id=%x vptr=%lx +1e8=%d +1d0=%p",
@@ -4319,7 +4245,7 @@ namespace p4 {
         }
     }
 }
-/* ---- step 5c option B (MK8DX_SEL8B, report/step5c_8pl_plan.md §3 and "Implementation") ------------------------------------------ */
+/* ---- step 5c option B (report/step5c_8pl_plan.md §3 and "Implementation") ------------------------------------------ */
 namespace sel8b {
     struct Set { uint8_t* p728; uint8_t* p738; uint8_t* arr[48]; uint8_t* cur; uint8_t o178[0x18]; };
     static Set A, B;
@@ -4431,11 +4357,11 @@ HOOK_DEFINE_TRAMPOLINE(CharselEnterHook) {               /* 0x4b74a4 (vt77 onEnt
     static void Callback(uint8_t* page) {
         p6::EnsureLoaded();
         int n = menu8::LocalCount(); bool multi = *(int32_t*)(page + 0xe8) == 0x2e;
-        if (MK8DX_SEL8B && sel8b::entered == page) sel8b::entered = nullptr;      /* step 5c: restore, p4::one and set already done in PageEnterHook */
+        if (sel8b::entered == page) sel8b::entered = nullptr;      /* step 5c: restore, p4::one and set already done in PageEnterHook */
         else {
             p4::RestoreNamesPage();
             p4::CalcOne(n, multi);
-            if (MK8DX_SEL8B && multi && sel8b::built == page) {   /* onEnter without 0x8bb3e8 (not expected): set chosen here, cursor restored by hand */
+            if (multi && sel8b::built == page) {   /* onEnter without 0x8bb3e8 (not expected): set chosen here, cursor restored by hand */
                 Logging.Log("[mk8dx-8p] sel8b: onEnter without PageEnterHook (page %p)", page);
                 if (sel8b::Use(page, p4::one && sel8b::B.p728 == p4::Names())) mk8dx::Fn<void (*)(uint8_t*)>(0x8afc54)(*(uint8_t**)(page + 0x1b0));
             }
@@ -4456,10 +4382,10 @@ HOOK_DEFINE_TRAMPOLINE(CharselEnterHook) {               /* 0x4b74a4 (vt77 onEnt
         sel8::round = (!p4::one && sel8::TwoRounds()) ? 1 : 0; padui::round2 = false;
         if (p4::one) cur8::SetWide(page, true, n);                           /* before Orig: 8-slot cursor loop 0x4b7af0 */
         Orig(page);
-        if (!p4::one) { bool w = cur8::on && padui::active8 && multi && (MK8DX_P3TEST || *(int32_t*)(page + 0x8c0) > 4);
+        if (!p4::one) { bool w = cur8::on && padui::active8 && multi && *(int32_t*)(page + 0x8c0) > 4;
                         cur8::SetWide(page, w, n); }
         if (p4::on && multi) {
-            if (MK8DX_SEL8B && sel8b::isB) { if (p5::on) p5::Hide3D(); }   /* step 5c H3: set B, Orig opened [+0x728] = 0x12 (0x4b7d3c) */
+            if (sel8b::isB) { if (p5::on) p5::Hide3D(); }   /* step 5c H3: set B, Orig opened [+0x728] = 0x12 (0x4b7d3c) */
             else if (p4::one) p4::OpenNames(page);
             else p4::CloseNames(page);
         }
@@ -4517,7 +4443,6 @@ HOOK_DEFINE_TRAMPOLINE(CharselFrameHook) {               /* 0x4ba77c (vt84/86 pe
         if (confirmed == slots) {
             if (sel8::round == 1) {                      /* round 2: slots 0..3 "choosing" again (like 0x4ba71c), pads 0..3 -> extra */
                 sel8::round = 2; padui::round2 = true;
-                if (MK8DX_P3TEST) cur8::SetWide(page, false, 0);
                 for (int i = 0; i < slots; i++) {
                     if (i == 0) { uint8_t* pf = mk8dx::Fn<uint8_t* (*)()>(0x422108)(); if (pf) pf[0x3d9] = 1; }
                     *sel8::SlotState(page, i) = 3;
@@ -4631,7 +4556,7 @@ HOOK_DEFINE_TRAMPOLINE(SetCharaHook) {                   /* 0x4203e0(slot, int* 
     static void Callback(int slot, int32_t* pers) {
         int e = mk8dx::Fn<int (*)(uint8_t*)>(0x8be03c)(padui::Get(slot));
         Orig(slot, pers);
-        if (sel8::TwoRounds() || (MK8DX_P7_MENU3D8 && slot >= 4)) Logging.Log("[mk8dx-8p] A2: character slot %d -> entry %d = %d (round %d)", slot, e, pers ? *pers : -1, padui::round2 ? 2 : 1);
+        if (sel8::TwoRounds() || slot >= 4) Logging.Log("[mk8dx-8p] A2: character slot %d -> entry %d = %d (round %d)", slot, e, pers ? *pers : -1, padui::round2 ? 2 : 1);
     }
 };
 
@@ -4672,15 +4597,9 @@ HOOK_DEFINE_TRAMPOLINE(KartRegisterHook) {               /* 0xac290 = K vt+0x20 
 /* ---- step 6 C (report/step6_plan_C.md §5A): the extra views are drawn inside the Draw job of 3D Sub0 -----------------
  * The extra layers' own jobs (last in queue 0, in parallel with the 2D) ended up on top of the full-screen 2D in the race;
  * drawing them right after Sub0, in the same job, they inherit the position of Sub0 relative to the 2D. */
-#ifndef MK8DX_DRAW_IN_SUB0
-#define MK8DX_DRAW_IN_SUB0 0   /* 6C: superseded by 6b E1 (the GPU order does not depend on the job) */
-#endif
 /* Step 6b E1 (report/step6b_plan.md §3): the GPU receives a display's segments sorted by increasing id (heapsort 0x689cec,
  * comparator 0x684a64 = a.id - b.id) and the id of a layer's Draw/SubDraw job is slot*258+0xffff (0x680f8c): the extra layers
  * (slots 14..21) ended up after 2D Main/Front/Overlay (10..13). With the extra views active the id is remapped by rank. */
-#ifndef MK8DX_SLOT_REMAP
-#define MK8DX_SLOT_REMAP 1
-#endif
 namespace order8 {
     static int Rank(int slot) {
         /* step 6d T5 (report/step6d_flash_root.md §7.5): 1 = extra 3D bands (14..17) BEFORE 3D Sub0..3 on the GPU (race only) */
@@ -4692,7 +4611,7 @@ namespace order8 {
         return slot;                                             /* 22..31 unchanged */
     }
     static int Id(const uint8_t* ly, int id) {
-        if (!MK8DX_SLOT_REMAP || !(proto::active || m3d8::shown) || !ly) return id;   /* step 7 B: also in the menu with the 8 previews */
+        if (!(proto::active || m3d8::shown) || !ly) return id;   /* step 7 B: also in the menu with the 8 previews */
         int slot = *(const int32_t*)(ly + 0x84);
         if (id != slot * 258 + 0xffff) return id;                /* only the job's standard id */
         return Rank(slot) * 258 + 0xffff;
@@ -4700,21 +4619,11 @@ namespace order8 {
 }
 HOOK_DEFINE_TRAMPOLINE(LayerDrawJobHook) {               /* 0x683ecc(display, ctx, layer, id) */
     static void Callback(uint8_t* disp, void* ctx, uint8_t* ly, int id) {
-        if (MK8DX_DRAW_IN_SUB0 && proto::active)
-            for (int j = 0; j < proto::Extra; j++) if (ly == proto::layer[j]) return;       /* own job: skipped */
         int nid = order8::Id(ly, id);
         static unsigned long n;
         if (nid != id && *(int32_t*)(ly + 0x84) == 14 && (n++ % 3600) == 0)
             Logging.Log("[mk8dx-8p] order: slot %d id %d -> %d", *(int32_t*)(ly + 0x84), id, nid);
         Orig(disp, ctx, ly, nid);
-        if (!MK8DX_DRAW_IN_SUB0 || !proto::active || !proto::mgr || !proto::R) return;
-        uint8_t* sub0 = (*reinterpret_cast<uint8_t***>(proto::mgr + 0x128))[0];
-        if (ly != sub0) return;
-        for (int j = 0; j < proto::Used(); j++) {
-            uint8_t* ex = proto::layer[j];
-            if (*(uint8_t**)(ex + 0x1020) != proto::R || !(ex[0x82] & 1)) continue;
-            Orig(disp, ctx, ex, *(int32_t*)(ex + 0x84) * 258 + 0xffff);
-        }
     }
 };
 HOOK_DEFINE_TRAMPOLINE(LayerSubDrawJobHook) {            /* 0x684148(display, ctx, layer, id) */
@@ -5416,8 +5325,8 @@ extern "C" void exl_main(void* x0, void* x1) {
     if (*reinterpret_cast<uint32_t*>(base + 0x3cd5c8) == 0xd10143ff) ViewPhase8Hook::InstallAtOffset(0x3cd5c8);
     else Logging.Log("[mk8dx-8p] fps8: unexpected word at 3cd5c8, cells 5-8 drawn every frame");
     HeapCreateHook::InstallAtOffset(0x605130);              /* step 7 B: heap measurement (log only) */
-    KartDirInitHook::InstallAtOffset(0x13d778); SettingsBuildHook::InstallAtOffset(0x869a14);            /* step 7 B: KartDirector init (log; 8 KartUnit with MK8DX_P7_MENU3D8) */
-    if (MK8DX_P7_MENU3D8) {                                 /* step 7 B stages 1-3 (report/step7b_plan.md) */
+    KartDirInitHook::InstallAtOffset(0x13d778); SettingsBuildHook::InstallAtOffset(0x869a14);            /* step 7 B: KartDirector init (log; 8 KartUnits) */
+    {                                                       /* step 7 B stages 1-3 (report/step7b_plan.md) */
         {   /* original flow with N = 8: default local players 8 (0x869180 at 0x4f9e6c/0x4fa260) and the count limit of menu mode 8
                (0x86f074 and inline copies): settings+0x180 = 8, KartUnit/handlers/resource slots at 8 created by the game code */
             static const struct { uint32_t off, orig, repl; } kFlow8[] = {
@@ -5430,10 +5339,6 @@ extern "C" void exl_main(void* x0, void* x1) {
             };
             bool ok = true;
             for (auto& c : kFlow8) if (*reinterpret_cast<uint32_t*>(base + c.off) != c.orig) { ok = false; Logging.Log("[mk8dx-8p] m3d8: unexpected word at %x", c.off); }
-#ifndef MK8DX_P7_FLOW8
-#define MK8DX_P7_FLOW8 1   /* 4P bisection: 0 = words of the 8 flow not applied */
-#endif
-            if (!MK8DX_P7_FLOW8) ok = false;
             if (ok) { exl::patch::RandomAccessPatcher rp; for (auto& c : kFlow8) rp.Write<uint32_t>(c.off, c.repl); }
             Logging.Log("[mk8dx-8p] m3d8: flow at 8 %s (6 words)", ok ? "active" : "NOT active");
         }
@@ -5443,7 +5348,7 @@ extern "C" void exl_main(void* x0, void* x1) {
         KartWorkSizeHook::InstallAtOffset(0x13da28); MenuKartCfgHook::InstallAtOffset(0x13e59c); UnitRebuildDiagHook::InstallAtOffset(0x16eddc);   /* 0x490828: extension removed (called only at startup, it is not the selection reset) */ MenuPresetHook::InstallAtOffset(0x147738);
         VwVisHook::InstallAtOffset(0x430cc4); VwPosHook::InstallAtOffset(0x430d5c); VwRotHook::InstallAtOffset(0x430d7c);
         VwAnmHook::InstallAtOffset(0x430d8c); VwSetHook::InstallAtOffset(0x430e24); VwAnm2Hook::InstallAtOffset(0x430e58);
-        Logging.Log("[mk8dx-8p] m3d8: 8-slot 3D previews installed (KartWork 0x%x)", MK8DX_P7_KARTWORK);
+        Logging.Log("[mk8dx-8p] m3d8: 8-slot 3D previews installed (KartWork 0x%x)", kKartWork8);
     }
     RlmAttachHook::InstallAtOffset(0x3cce58);
     ModelCreateHook::InstallAtOffset(0x69bb0c);
@@ -5561,7 +5466,7 @@ extern "C" void exl_main(void* x0, void* x1) {
         CharaPartsSlotCountHook::InstallAtOffset(0x4beb04);
         if (*reinterpret_cast<uint32_t*>(base + 0x4be8d0) == 0xd10303ff) CharaPartsCreateHook::InstallAtOffset(0x4be8d0);
         sel8::a1 = true;
-        Logging.Log("[mk8dx-8p] A1: layout CharaParts Multi: MK8DX_LYT8=%d", MK8DX_LYT8);
+        Logging.Log("[mk8dx-8p] A1: layout CharaParts Multi");
     } else Logging.Log("[mk8dx-8p] A1: unexpected words at 0x4be854/0x4beb04, 6pl/8pl layout NOT activated");
     {   /* step 5b step 1: A1-M2 relocation +0x904 -> +0xa28 (75 words + ctor), all or nothing */
         bool ok = *reinterpret_cast<uint32_t*>(base + 0x4bc844) == 0xa9be4ff4;
@@ -5673,8 +5578,7 @@ extern "C" void exl_main(void* x0, void* x1) {
                 CamCtrlAttachHook::InstallAtOffset(0xce29c);
                 CamCtrlDetachHook::InstallAtOffset(0xce35c);
                 CamCtrlStartHook::InstallAtOffset(0xcf224);
-                if (MK8DX_NO7CFIX & 1) Logging.Log("[mk8dx-8p] test: 7c fixes off, mask %d", MK8DX_NO7CFIX);
-                else if (*reinterpret_cast<uint32_t*>(base + 0x1088c8) == 0xf9403808 && *reinterpret_cast<uint32_t*>(base + 0x1088fc) == 0x17fffea3)
+                if (*reinterpret_cast<uint32_t*>(base + 0x1088c8) == 0xf9403808 && *reinterpret_cast<uint32_t*>(base + 0x1088fc) == 0x17fffea3)
                     ScreenFxFlagHook::InstallAtOffset(0x1088c8);
                 else Logging.Log("[mk8dx-8p] 7c: unexpected words at 0x1088c8");
                 if (*reinterpret_cast<uint32_t*>(base + 0x86ca88) == 0x71000d1f && *reinterpret_cast<uint32_t*>(base + 0x86ca84) == 0xb9418408
@@ -5695,7 +5599,7 @@ extern "C" void exl_main(void* x0, void* x1) {
                     static const W8 p8[] = {{0x86a770, 0xb9000268}, {0x420df4, 0x320007e8}, {0x420df0, 0xb9400bf4}, {0x420e60, 0x11000694},
                                             {0x513ca8, 0x1e230100}, {0x513c48, 0x7100111f}, {0x513cac, 0x79c3aa68},
                                             {0x520830, 0x7100011f}, {0x520834, 0x1a88b694}, {0x5057a8, 0x71001d1f}, {0x5057b0, 0xf9403a68}};
-                    bool okp = MK8DX_PAL8;
+                    bool okp = true;
                     for (const W8& x : p8) if (*reinterpret_cast<uint32_t*>(base + x.off) != x.word) { okp = false; Logging.Log("[mk8dx-8p] pal8: unexpected word at %lx", x.off); }
                     if (okp) {
                         PlayerColor8Hook::InstallAtOffset(0x86a770); RowColorP8Hook::InstallAtOffset(0x420df4);
@@ -5824,7 +5728,7 @@ extern "C" void exl_main(void* x0, void* x1) {
         for (const cur8::C& c : cur8::kClampCmp) if (*reinterpret_cast<uint32_t*>(base + c.off) != c.orig) { ok = false; Logging.Log("[mk8dx-8p] cur8: unexpected word at %x", c.off); }
         for (const cur8::C& c : cur8::kWords)    if (*reinterpret_cast<uint32_t*>(base + c.off) != c.orig) { ok = false; Logging.Log("[mk8dx-8p] cur8: unexpected word at %x", c.off); }
         for (const cur8::H& h : cur8::kHookWords) {
-            if (h.off == 0x4bbd18 && !MK8DX_P3TEST) continue;
+            if (h.off == 0x4bbd18) continue;   /* hooked by SelEventDiagHook (log only), word not required */
             if (h.off == 0x8b0084 && pause8::pollHooked) continue;                       /* already hooked by CursorPollHook */
             if (*reinterpret_cast<uint32_t*>(base + h.off) != h.word) { ok = false; Logging.Log("[mk8dx-8p] cur8: unexpected hook at %x", h.off); }
         }
@@ -5857,16 +5761,13 @@ extern "C" void exl_main(void* x0, void* x1) {
             Cur8GfxCreateHook::InstallAtOffset(0x49a8fc); Cur8GfxLoopHook::InstallAtOffset(0x49aa1c);
             Cur8GfxBusyHook::InstallAtOffset(0x49ab04);   Cur8GfxEnableHook::InstallAtOffset(0x49ab68);
             if (!pause8::pollHooked) { CursorPollHook::InstallAtOffset(0x8b0084); pause8::pollHooked = true; }
-#if MK8DX_P3TEST
-            Cur8TestEventHook::InstallAtOffset(0x4bbd18);
-#endif
             for (auto& r : cur8::mem8) for (auto& v : r) v = -1;                    /* no memory for slots 4..7 */
             cur8::on = true;
-            Logging.Log("[mk8dx-8p] cur8: step 3 active (cursor 0x1a8, cm_Page_Cursor 0x230, 20 clamps, test=%d)", MK8DX_P3TEST);
+            Logging.Log("[mk8dx-8p] cur8: step 3 active (cursor 0x1a8, cm_Page_Cursor 0x230, 20 clamps)");
         } else Logging.Log("[mk8dx-8p] cur8: step 3 NOT activated");
     }
     /* step5b step 4: requires steps 1-3, A1-M1 (hooks 0x4be854/0x4beb04/0x4be8d0) and S5.4 (CharselEnterHook) installed */
-    if (MK8DX_SEL1ROUND && !MK8DX_P3TEST && sel8::m2 && cw8::active && cur8::on && sel8::s54 && sel8::a1) {
+    if (sel8::m2 && cw8::active && cur8::on && sel8::s54 && sel8::a1) {
         bool ok = true;
         for (const p4::C& c : p4::kClamp)    if (*reinterpret_cast<uint32_t*>(base + c.off) != c.orig) { ok = false; Logging.Log("[mk8dx-8p] p4: unexpected word at %x", c.off); }
         for (const p4::C& c : p4::kNames)    if (*reinterpret_cast<uint32_t*>(base + c.off) != c.orig) { ok = false; Logging.Log("[mk8dx-8p] p4: unexpected word at %x", c.off); }
@@ -5893,11 +5794,11 @@ extern "C" void exl_main(void* x0, void* x1) {
             P4SlotFixGift::InstallAtOffset(0x4b1d40); P4SlotFixEnter::InstallAtOffset(0x4b885c);
             P4SlotFixVt93::InstallAtOffset(0x4ba460); P4SlotFixVt93::InstallAtOffset(0x4ba600);
             CharaWinPosHook::InstallAtOffset(0x469760); NamesCreateIdHook::InstallAtOffset(0x4be8fc);
-            CharselExitHook::InstallAtOffset(0x4bb6a0); Model3DSlotHook::InstallAtOffset(0x13d424); Model3DReadyHook::InstallAtOffset(0x14899c); if (!MK8DX_P3TEST) SelEventDiagHook::InstallAtOffset(0x4bbd18);
-            if (MK8DX_P7_MENU3D8) { CacheDriverHook::InstallAtOffset(0x88e6f4); CacheBodyHook::InstallAtOffset(0x88f5b4); CacheWingHook::InstallAtOffset(0x890374); CacheArmHook::InstallAtOffset(0x890944);
+            CharselExitHook::InstallAtOffset(0x4bb6a0); Model3DSlotHook::InstallAtOffset(0x13d424); Model3DReadyHook::InstallAtOffset(0x14899c); SelEventDiagHook::InstallAtOffset(0x4bbd18);
+            { CacheDriverHook::InstallAtOffset(0x88e6f4); CacheBodyHook::InstallAtOffset(0x88f5b4); CacheWingHook::InstallAtOffset(0x890374); CacheArmHook::InstallAtOffset(0x890944);
                 CacheTireSubHook::InstallAtOffset(0x88ecfc); CacheEmblemHook::InstallAtOffset(0x88f0c0); Cache71f0Hook::InstallAtOffset(0x88fb0c); CacheTireHook::InstallAtOffset(0x88fecc);
                 MemBgLoadHook::InstallAtOffset(0x881ce8); MemStableHook::InstallAtOffset(0x3da428); MemCourseHook::InstallAtOffset(0x3d5794); MemRingHook::InstallAtOffset(0x884bd8);
-                if (MK8DX_P7_REC16) {   /* step 7 B S1-S3 (report/step7b_records_plan.md §3): model lists with 16 records, all or nothing */
+                {   /* step 7 B S1-S3 (report/step7b_records_plan.md §3): model lists with 16 records, all or nothing */
                     static const struct { uint32_t off, orig, repl; } kRec[] = {
                         {0x3de9f4, 0x52934a00, 0x52969e00},   /* mov w0,#0x9a50 -> #0xb4f0   new of sys */
                         {0x8ac240, 0x52934a00, 0x52969e00},   /* mov w0,#0x9a50 -> #0xb4f0   new of sys */
@@ -5914,10 +5815,10 @@ extern "C" void exl_main(void* x0, void* x1) {
                         {0x3dc308, 0x910023e0}, {0x884f2c, 0xd10383ff}, {0x8852b8, 0xd10383ff}, {0x881d80, 0xa9be4ff4}, {0x881fa0, 0xa9be4ff4}, {0x89d668, 0xd101c3ff}, {0x89dae4, 0xd101c3ff},
                     };
                     bool ok = true;
-                    for (auto& c : kRec) if ((MK8DX_P7_RING9 || c.off != 0x3d57f0) && *reinterpret_cast<uint32_t*>(base + c.off) != c.orig) { ok = false; Logging.Log("[mk8dx-8p] rec16: unexpected word at %x", c.off); }
+                    for (auto& c : kRec) if (*reinterpret_cast<uint32_t*>(base + c.off) != c.orig) { ok = false; Logging.Log("[mk8dx-8p] rec16: unexpected word at %x", c.off); }
                     for (auto& c : kSite) if (*reinterpret_cast<uint32_t*>(base + c.off) != c.word) { ok = false; Logging.Log("[mk8dx-8p] rec16: unexpected site at %x", c.off); }
                     if (ok) {
-                        exl::patch::RandomAccessPatcher rp; for (auto& c : kRec) if ((MK8DX_P7_RING9 || c.off != 0x3d57f0)) rp.Write<uint32_t>(c.off, c.repl);
+                        exl::patch::RandomAccessPatcher rp; for (auto& c : kRec) rp.Write<uint32_t>(c.off, c.repl);
                         rec16::sizeOk = true;
                         RecCtorHook::InstallAtOffset(0x880c8c);
                         {
@@ -5932,10 +5833,10 @@ extern "C" void exl_main(void* x0, void* x1) {
                         RecUsedTireHook::InstallAtOffset(0x3dc180); RecUsedWingHook::InstallAtOffset(0x3dc1e8); RecUsedArmHook::InstallAtOffset(0x3dc308);
                         RecRingFillBodyHook::InstallAtOffset(0x884f2c); RecRingFillWingHook::InstallAtOffset(0x8852b8);
                         RecRingDownBodyHook::InstallAtOffset(0x881d80); RecRingDownWingHook::InstallAtOffset(0x881fa0);
-                        if (MK8DX_P7_RING9) { RingPart0BodyHook::InstallAtOffset(0x89d668); RingPart0WingHook::InstallAtOffset(0x89dae4); }
+                        { RingPart0BodyHook::InstallAtOffset(0x89d668); RingPart0WingHook::InstallAtOffset(0x89dae4); }
                         }
                     }
-                    Logging.Log("[mk8dx-8p] rec16: 16-record lists %s (4 words, 30 hooks + 8 lookups), ring at 9 %s", ok ? "active" : "NOT active", ok && MK8DX_P7_RING9 ? "active" : "off");
+                    Logging.Log("[mk8dx-8p] rec16: 16-record lists %s (4 words, 30 hooks + 8 lookups), ring at 9 %s", ok ? "active" : "NOT active", ok ? "active" : "off");
                 } } MatFindHook::InstallAtOffset(0x68fffc); MatUseHook::InstallAtOffset(0x11dc0c); BtnPlayerHook::InstallAtOffset(0x43ce4c);
             Logging.Log("[mk8dx-8p] p4: single-round selection ready (50 clamps, 19 names, 38 cfg8, object 0xcf0, names page 0x%x)", p4::kNamesId);
         } else Logging.Log("[mk8dx-8p] p4: step 4 NOT activated, two-round selection");
@@ -5971,7 +5872,7 @@ extern "C" void exl_main(void* x0, void* x1) {
             Logging.Log("[mk8dx-8p] p5: 8-slot kart ready (%d words, kart 0x4e0, PartsCursor 0x230)",
                         (int)(P5N(p5::kClampKart) + P5N(p5::kClampKart2) + P5N(p5::kReloc460) + P5N(p5::kFactory) + P5N(p5::kPartsCursor)));
             /* step 7f: Present page with 8 gifts (all words or none; the relocation +0x904 -> +0xa28 is needed for flags 4..7) */
-            bool g8 = sel8::m2 && MK8DX_GIFT8;
+            bool g8 = sel8::m2;
             for (const gift8::C& c : gift8::kTable) if (*reinterpret_cast<uint32_t*>(base + c.off) != c.orig) { g8 = false; Logging.Log("[mk8dx-8p] 7f: unexpected word at %x", c.off); }
             static const p5::H kGiftHooks[] = { {0x4b0e20, 0xd10183ff}, {0x4b11b0, 0xb94a4109}, {0x4b140c, 0x3908267f}, {0x4b1d00, 0x39482268} };
             for (const p5::H& h : kGiftHooks) if (*reinterpret_cast<uint32_t*>(base + h.off) != h.word) { g8 = false; Logging.Log("[mk8dx-8p] 7f: unexpected hook at %x", h.off); }
@@ -5987,7 +5888,7 @@ extern "C" void exl_main(void* x0, void* x1) {
         } else Logging.Log("[mk8dx-8p] p5: step 5 NOT activated, two-round kart");
 #undef P5N
     }
-    if (MK8DX_SEL8B && p4::on) {   /* step 5c option B: selection tied to 0x12 (set B) chosen in 0x8bb3e8; 3D previews tied to the open page */
+    if (p4::on) {   /* step 5c option B: selection tied to 0x12 (set B) chosen in 0x8bb3e8; 3D previews tied to the open page */
         if (*reinterpret_cast<uint32_t*>(base + 0x8bb3e8) == 0xf81c0ff7 && *reinterpret_cast<uint32_t*>(base + 0x4b5688) == 0xd10243ff
             && *reinterpret_cast<uint32_t*>(base + 0x8bafb8) == 0xf81d0ff5) {
             PageEnterHook::InstallAtOffset(0x8bb3e8);

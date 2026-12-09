@@ -21,16 +21,13 @@ scripts/package.sh               # dist/mk8dx-8p-{release,diagnostic}-<tag or co
 CI (`.github/workflows/build.yml`) builds the release package on every push (`DKP_NATIVE=1` builds inside the container without Docker)
 and attaches the zip (`mk8dx-8p-release-<tag>.zip`) to the GitHub release when a `v*` tag is pushed.
 
-**Build options** (environment variables, full list at the top of `scripts/build.sh`):
+**Build options** (environment variables, also listed at the top of `scripts/build.sh`):
 
 | variable | default | meaning |
 |---|---|---|
 | `MK8DX_LOG` | 0 | debug log lines; needed for emulator testing |
 | `MK8DX_EXCDIAG` | 1 | on a crash, put the fault context in the Atmosphère report registers (X03 pc, X04 far, X05 esr, X06 lr, X07 sp) |
 | `MK8DX_MODELDIAG` | 0 | test only: stop with a code if a 3D model is not ready when extended |
-| `MK8DX_VIEWS` | 8 | maximum race views |
-| `MK8DX_TEXDESC` | 16640 | texture descriptors of the graphics device (0 = game value) |
-| others | | feature switches for bisection (`MK8DX_GIFT8`, `MK8DX_SEL8B`, …) |
 
 ## Testing in an emulator
 
