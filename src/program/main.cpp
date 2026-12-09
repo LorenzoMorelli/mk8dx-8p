@@ -1353,8 +1353,70 @@ HOOK_DEFINE_TRAMPOLINE(RlmAttachHook) {
 HOOK_DEFINE_TRAMPOLINE(RlmCtorHook) {
     static void Callback(uint8_t* mgr) { Orig(mgr); proto::Create(mgr); }
 };
+
+/* ---- step 10 (docs/notes/step10_view_phases.md, issue #2): 4P time-slicing of R's view groups extended to the 5-8 cells ----
+ * 0x3cd5c8 gives groups 0..3 the phases 0,0,1,1 and R+0x4239 = 2 in layout mode 2 (unrolled: groups 4..7 keep 0xff, so cells 5-8
+ * were drawn every frame while cells 1-4 every other frame). 0xafecc8 (R+0x4220) sets each frame g+0x408 = 0 (phase 0xff: drawn
+ * every frame), 2 (drawn + cached) or 1 (skipped, cache shown). Same rule as the game with N cells: phase = row of the cell. */
+namespace fps8 {
+    static uint8_t* Rcur() {                                       /* as 0x3cd5f0/0x3cd5f4: [0x3c46d4()+0x298] */
+        uint8_t* eng = mk8dx::Fn<uint8_t* (*)()>(0x3c46d4)();
+        return eng ? *(uint8_t**)(eng + 0x298) : nullptr;
+    }
+    static void Dump(const char* tag, uint8_t* R) {
+        if (!R) { Logging.Log("[mk8dx-8p] fps8 %s: R null", tag); return; }
+        int n = *(int32_t*)(R + 0x4228); uint8_t* g = *(uint8_t**)(R + 0x4230);
+        char buf[160]; int p = 0;
+        for (int i = 0; i < n && i < 8 && g; i++)
+            p += snprintf(buf + p, sizeof(buf) - p, " g%d=%02x/%02x%s", i, g[i * 0x410 + 0x408], g[i * 0x410 + 0x409],
+                          *(void**)(g + i * 0x410) ? "c" : "");
+        buf[p] = 0;
+        Logging.Log("[mk8dx-8p] fps8 %s: R=%p groups=%d counter=%u phases=%u |%s", tag, R, n, R[0x4238], R[0x4239], buf);
+    }
+    /* "copy" texture pool of the cached images ([[main+0x1306018]], as 0xafee9c..0xafeea4): entries pool+0x658 (0x228 B), count
+       pool+0x650, in use = +0x1e9 bit0 (0x64a680). Exhausted pool = crash at 0x64a988 (write at 0+0x1e9). Log only. */
+    static int PoolUsed(int* total) {
+        uint8_t** pp = *(uint8_t***)(mk8dx::Base() + 0x1306018);
+        uint8_t* pool = pp ? *pp : nullptr;
+        if (!pool) { *total = -1; return -1; }
+        int n = *(int32_t*)(pool + 0x650); uint8_t* e = *(uint8_t**)(pool + 0x658); int used = 0;
+        for (int i = 0; i < n && e; i++) used += e[i * 0x228 + 0x1e9] & 1;
+        *total = n; return used;
+    }
+    static void Frame() {
+        static bool was; static unsigned long f; static unsigned skip[8]; static int poolMax, poolTotal;
+        if (!proto::active) { was = false; return; }
+        uint8_t* R = Rcur();
+        if (!was) { was = true; f = 0; for (auto& s : skip) s = 0; poolMax = 0; }
+        int n = R ? *(int32_t*)(R + 0x4228) : 0; uint8_t* g = R ? *(uint8_t**)(R + 0x4230) : nullptr;
+        for (int i = 0; i < n && i < 8 && g; i++) if (g[i * 0x410 + 0x408] == 1) skip[i]++;
+        int u = PoolUsed(&poolTotal); if (u > poolMax) poolMax = u;
+        if (f < 4) Dump("start", R);
+        if (++f % 600 == 0) {
+            Dump("600f", R);
+            Logging.Log("[mk8dx-8p] fps8 skipped frames out of 600: %u %u %u %u | %u %u %u %u | copy pool max %d / %d entries", skip[0], skip[1],
+                        skip[2], skip[3], skip[4], skip[5], skip[6], skip[7], poolMax, poolTotal);
+            for (auto& s : skip) s = 0;
+            poolMax = 0;
+        }
+    }
+}
+HOOK_DEFINE_TRAMPOLINE(ViewPhase8Hook) {                           /* 0x3cd5c8 d10143ff (mgr, w1, w2, x3) */
+    static void Callback(uint8_t* mgr, uint32_t a, uint32_t b, int32_t* c) {
+        Orig(mgr, a, b, c);
+        if (!view8::split || mgr[0xbe8] || *(int32_t*)(mgr + 0xbd8) != 2) return;   /* same branch as the game's 4P phases */
+        uint8_t* R = fps8::Rcur();
+        if (!R) return;
+        int n = *(int32_t*)(R + 0x4228); uint8_t* g = *(uint8_t**)(R + 0x4230);
+        int cols = proto::Cols(), cells = 2 * cols;
+        if (!g || n < cells) { Logging.Log("[mk8dx-8p] fps8: %d view groups < %d cells, phases not extended", n, cells); return; }
+        for (int i = 0; i < n; i++) g[i * 0x410 + 0x409] = i < cells ? (uint8_t)(i / cols) : 0xff;   /* phase = row of the cell */
+        R[0x4239] = 2;                                                                            /* 2 rows */
+        fps8::Dump("phases by row", R);
+    }
+};
 HOOK_DEFINE_TRAMPOLINE(RlmFrameHook) {
-    static void Callback(uint8_t* mgr) { Orig(mgr); proto::PerFrame(mgr); }
+    static void Callback(uint8_t* mgr) { Orig(mgr); proto::PerFrame(mgr); if (MK8DX_LOG && mgr == proto::mgr) fps8::Frame(); }
 };
 HOOK_DEFINE_TRAMPOLINE(DirectorUpdateHook) {
     static void Callback(uint8_t* dir) { proto::dir = dir; Orig(dir); }
@@ -5360,6 +5422,9 @@ extern "C" void exl_main(void* x0, void* x1) {
     RlmFrameHook::InstallAtOffset(0x3cc218);
     DirectorUpdateHook::InstallAtOffset(0xc8b60);
     RenderSceneCreateHook::InstallAtOffset(0x6a8f10);
+    /* step 10: view phases by row with 5-8 cells (docs/notes/step10_view_phases.md) */
+    if (*reinterpret_cast<uint32_t*>(base + 0x3cd5c8) == 0xd10143ff) ViewPhase8Hook::InstallAtOffset(0x3cd5c8);
+    else Logging.Log("[mk8dx-8p] fps8: unexpected word at 3cd5c8, cells 5-8 drawn every frame");
     HeapCreateHook::InstallAtOffset(0x605130);              /* step 7 B: heap measurement (log only) */
     KartDirInitHook::InstallAtOffset(0x13d778); SettingsBuildHook::InstallAtOffset(0x869a14);            /* step 7 B: KartDirector init (log; 8 KartUnit with MK8DX_P7_MENU3D8) */
     if (MK8DX_P7_MENU3D8) {                                 /* step 7 B stages 1-3 (report/step7b_plan.md) */

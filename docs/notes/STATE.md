@@ -329,6 +329,20 @@ with a full race; remaining: C1 row colours P5-P8 (8 palette, step 5b), C2 point
 Grand Prix: deferred to the fast PC with the 1P/4P regression. The "1-lap race" helper (D1/D2) was tried and removed at the user's request.
 
 ## Next action
+**Step 10 (9 Dec 2026): issue #2 "player 5 runs at a higher framerate"** (docs/notes/step10_view_phases.md). Cause [V]: the 4P
+time-slicing of the renderer's view groups (`0x3cd5c8`, phases 0,0,1,1 unrolled over 4 groups) left groups 4..7 at `0xff`: cells 5-8 were
+redrawn every frame, cells 1-4 every other frame (also more views per frame -> slower game). Fix: `ViewPhase8Hook` (trampoline
+0x3cd5c8, phase = row of the cell, 2 phases), verified in Eden at 5P/6P (skip counter 300/600 on every used cell, copy pool 8/256).
+The missing-effects part of the issue was fixed in v0.2.0; the issue was renamed to the framerate only (comment of 9 Dec).
+To do, in order:
+1. Console test at 5-6 players (P5/P6 as smooth as P1-P4), then release v0.2.1 (ask before tagging), reply to and close issue #2.
+2. Remove the build options that are never toggled (keep only MK8DX_LOG, MK8DX_EXCDIAG, MK8DX_MODELDIAG): always-on fixes lose the
+   option (COPY_DE4, ENABLE_EXTRA, GIFT8, PAL8, SEL1ROUND, SEL8B, SLOT_REMAP, P5_HIDE3D, P7_MENU3D8, P7_FLOW8, P7_FORCE8, P7_MENUR8,
+   P7_REC16, P7_RING9, VIEWS), always-off experiments lose option and code (DRAW_IN_SUB0, LYT8, NO7CFIX, P3TEST, P7_EXP8INIT, SPECTOFF),
+   sizes become constants (TEXDESC, P7_KARTWORK, P7_MENUHEAP). Separate commit; check that the machine code is unchanged.
+3. Eden performance: 5-6P at 29-43 frames/s against 50-60 in 4P (9 Dec), while on 5 Nov the 8-player race ran at 51-60 on the same PC.
+   Measure again with the PC idle, also on the Arc (`vulkan_device=0`); if it persists, bisect the commits after 5 Nov.
+
 **Release v0.2.0 (8 Dec 2026)**: tag on commit fece237, zip attached by the CI (latest release), renamed by hand to `mk8dx-8p-release-v0.2.0.zip`; from now on
 `scripts/package.sh` names packages after the tag.
 Contains the 4 Dec P5-P8 fixes (effects 5-8, HUD 5-6, assists, quit dialog, selection footer), the GPL-2.0-or-later licence and the
