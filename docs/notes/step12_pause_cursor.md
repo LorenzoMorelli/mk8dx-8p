@@ -142,4 +142,5 @@ yellow for a frame. Both came from recolouring graphic cursor 0.
 Eden [VERIFIED log + user]: 7P pause of P5 and 6P pause of P6, quit dialog with 8 slots over the pause, owner's colour, closing returns
 to the pause cursor, menu cursor yellow after quitting; character selection 6/7/8 unchanged. One 7P race start aborted in NVN queue
 submit (0x684734) while the host swap was full (23/23 GB): not reproduced after freeing memory [HYPOTHESIS: host memory].
-Not tested yet: "No" in the dialog back to the pause, 4P regression (pause of P2), console.
+Second session: 8P pause of P6, quit -> No (dialog closed, wide cursor back to the pause, cursor still P6's) -> quit -> Yes; 4P race with the
+pause of P2 (no 8-slot cursor, vanilla path): OK [VERIFIED log + user]. Not tested yet: console.
