@@ -102,6 +102,7 @@ HOOK_DEFINE_TRAMPOLINE(ViewPhase8Hook) {                    /* 0x3cd5c8 d10143ff
 - In run A the intermittent red tint of Eden appeared (Open issues in STATE.md); that build did not contain the fix.
 - By eye the maintainer sees no difference between P5 and P1-P4, before or after: at 20-40 game frames/s in Eden every cell updates
   10-20 times per second; the skip counter is the objective criterion. To be confirmed on the console (P5/P6 as smooth as P1-P4).
-- **Open, to be investigated:** 5-6P at 29-43 frames/s against 50-60 in 4P, while on 5 Nov the 8-player race ran at 51-60 on the same PC
-  (with 6 views per frame; now 3). Either today's host state or a regression after 5 Nov: to be measured again with the PC idle, also on the
-  dedicated Arc GPU (`vulkan_device=0`), and bisected on the commits after 5 Nov if it persists.
+- **5-8P against 4P in Eden (resolved, same session, Iris Xe, CPU at 84-100 °C):** 4P 50-60 frames/s; 5P 29-36, 6P 30-43, 8P 28-38
+  with the fix; 8P with the v0.1.0 build (no fix, 6 views per frame) 18-27. Ratio v0.1.0 / now ~ 4/6 views: the frame rate follows the
+  views drawn per frame and there is no regression since v0.1.0; the fix gives ~+50% at 8P. The 51-60 frames/s of 5 Nov (8P, STATE.md
+  step 2) are not reproduced on today's host [H: measured on another machine or with the PC in a different state].

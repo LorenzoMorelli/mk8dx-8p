@@ -340,8 +340,8 @@ To do, in order:
    option (COPY_DE4, ENABLE_EXTRA, GIFT8, PAL8, SEL1ROUND, SEL8B, SLOT_REMAP, P5_HIDE3D, P7_MENU3D8, P7_FLOW8, P7_FORCE8, P7_MENUR8,
    P7_REC16, P7_RING9, VIEWS), always-off experiments lose option and code (DRAW_IN_SUB0, LYT8, NO7CFIX, P3TEST, P7_EXP8INIT, SPECTOFF),
    sizes become constants (TEXDESC, P7_KARTWORK, P7_MENUHEAP). Separate commit; check that the machine code is unchanged.
-3. Eden performance: 5-6P at 29-43 frames/s against 50-60 in 4P (9 Dec), while on 5 Nov the 8-player race ran at 51-60 on the same PC.
-   Measure again with the PC idle, also on the Arc (`vulkan_device=0`); if it persists, bisect the commits after 5 Nov.
+3. Eden performance 5-8P against 4P: closed (9 Dec). Same session: 8P 28-38 frames/s with the fix, 18-27 with v0.1.0 (6 views per
+   frame): the frame rate follows the views per frame, no regression (step10_view_phases.md §4).
 
 **Release v0.2.0 (8 Dec 2026)**: tag on commit fece237, zip attached by the CI (latest release), renamed by hand to `mk8dx-8p-release-v0.2.0.zip`; from now on
 `scripts/package.sh` names packages after the tag.
