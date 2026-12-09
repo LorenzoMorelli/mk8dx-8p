@@ -229,41 +229,35 @@ namespace view8 {
     static int nLocal, split;                                             /* split 0 = vanilla, 6 or 8 */
     static int kartOf[8];                                                 /* local -> kart (descriptor index) */
 }
-/* ---- step 7c (report/step7c_spectator.md, option a): empty cell with 5/7 locals like the fourth cell of the original 3P.
- * The camera controller manager (sys+0x248) creates 5 controllers instead of 4 (P1 0xcf040); with 5 or 7 locals vp4 of the
- * Scene is a type 2 viewport (P4) and 0xcf224 puts controller 4 in mode 1 (spectator sub-camera obj+0x118).
- * The director has only 4 stacks (clamp vp>=4 -> 0): for controller 4 the push/removal and the write of
- * RLM slot+0x1b are skipped (P2/P3); the mod copies the camera computed by the controller into the empty cell (P6). */
+/* ---- step 7c (report/step7c_spectator.md, option a) + step 11 (docs/notes/step11_intro_camera.md): one camera controller per cell.
+ * The camera controller manager (sys+0x248) creates 8 controllers instead of 4 (P1 0xcf040), controller i = cell i. At race start
+ * 0xcf224 (CamCtrlStartHook) gives controllers 4..7 the kart of their cell, so the start swoop (mode 3) of cells 5-8 orbits and
+ * settles on their own kart as in cells 1-4; with 5/7 locals the controller of the empty cell goes in mode 1 (spectator sub-camera
+ * obj+0x118) like the fourth cell of the original 3P. The director has only 4 stacks (clamp vp>=4 -> 0): for controllers >= 4 the
+ * push/removal and the write of RLM slot+0x1b are skipped (P2/P3); the mod copies the camera computed by the controller into the
+ * cell (proto::CtrlCam). */
 namespace spect {
-    static uint8_t* ctrl;                                                 /* controller with vp 4 (ctor 0xcc834) */
+    static uint8_t* ctrl[8];                                              /* controllers by vp (ctor 0xcc834), 4..7 used */
     static constexpr uintptr_t kVt = 0x11b8d50;                           /* controllers' vtable (0x11b8d40 + 0x10) */
-    static bool Valid(uint8_t* o) {
-        return o && *(uintptr_t*)o == mk8dx::Base() + kVt && *(int32_t*)(o + 8) == 4;
+    static uint8_t* Ctrl(int vp) {
+        uint8_t* o = vp >= 4 && vp < 8 ? ctrl[vp] : nullptr;
+        return o && *(uintptr_t*)o == mk8dx::Base() + kVt && *(int32_t*)(o + 8) == vp ? o : nullptr;
     }
 }
 HOOK_DEFINE_TRAMPOLINE(CamCtrlCtorHook) {                 /* P5 0xcc834(obj, vp): camera controller ctor */
     static void Callback(uint8_t* o, int32_t vp) {
         Orig(o, vp);
-        if (*(int32_t*)(o + 8) == 4) { spect::ctrl = o; Logging.Log("[mk8dx-8p] 7c: camera controller 4 = %p", o); }
+        int v = *(int32_t*)(o + 8);
+        if (v >= 4 && v < 8) { spect::ctrl[v] = o; Logging.Log("[mk8dx-8p] 11: camera controller %d = %p", v, o); }
     }
 };
 namespace spect {
-    /* renderer view of the empty cell: cell 4+j = view 4+j, the empty cell is the nLocal-th (5P -> 5, 7P -> 7) */
+    /* renderer view of the empty cell: cell 4+j = view 4+j = controller 4+j, the empty cell is the nLocal-th (5P -> 5, 7P -> 7) */
     static int View() { return view8::split && (view8::nLocal & 1) ? view8::nLocal : -1; }
 }
 #ifndef MK8DX_NO7CFIX
-#define MK8DX_NO7CFIX 0   /* test (green bisection): 1 = without ScreenFxFlagHook 0x1088c8, 2 = without CamCtrlSphereHook 0xcdd18 */
+#define MK8DX_NO7CFIX 0   /* test (green bisection): 1 = without ScreenFxFlagHook 0x1088c8 */
 #endif
-HOOK_DEFINE_TRAMPOLINE(CamCtrlSphereHook) {               /* 0xcdd18(obj): camera sphere -> 0x19d3e8(actor, 1/0, vp) hides the
-                                                             nearby objects in view vp (0xcdd54/0xcdef0/0xcdf84); for controller 4 the
-                                                             view is that of the empty cell, not 4 (= P5's cell) */
-    static void Callback(uint8_t* o) {
-        int32_t vp = *(int32_t*)(o + 8);
-        if (vp < 4) { Orig(o); return; }
-        int v = spect::View(); if (v < 0) return;
-        *(int32_t*)(o + 8) = v; Orig(o); *(int32_t*)(o + 8) = vp;
-    }
-};
 HOOK_DEFINE_TRAMPOLINE(ScreenFxFlagHook) {                /* 0x1088c8(sys+0x268, vp): per-view flag with csel on entry 0 if vp >= count:
                                                              with vp 4 it would end up on P1; the empty cell has no on-screen effects. Only the
                                                              final count is redone (tail call 0x108388) */
@@ -274,18 +268,19 @@ HOOK_DEFINE_TRAMPOLINE(ScreenFxFlagHook) {                /* 0x1088c8(sys+0x268,
 };
 HOOK_DEFINE_INLINE(SpectAutoHook) {                       /* 0x86ca88 `cmp w8,#3` (w8 = settings+0x184): with 3 the game calls 0x7d4c94(sys+0x228, 3)
                                                              (0x86cbc8) -> ctrl[3]+0xf4 = 1 and kart choice (vt+0x48): the spectator changes
-                                                             followed kart. Same flow with 5/7 locals for controller 4 */
+                                                             followed kart. Same flow with 5/7 locals for the controller of the empty cell */
     static void Callback(exl::hook::InlineCtx* ctx) {
         int n = (int)ctx->W[8];
         static int logged; if (logged < 4) { logged++; Logging.Log("[mk8dx-8p] 7c: settings+0x184 = %d (split %d, locals %d)", n, view8::split, view8::nLocal); }
-        if (!(n == 5 || n == 7) || spect::View() < 0 || !spect::Valid(spect::ctrl)) return;
+        int v = spect::View(); uint8_t* o = spect::Ctrl(v);
+        if (!(n == 5 || n == 7) || !o) return;
         uint8_t* g = mk8dx::Fn<uint8_t* (*)()>(0x7e7434)(); if (!g) return;
         uint8_t* sys = *(uint8_t**)(g + 0x190 + 4 * 8); if (!sys) return;           /* as 0x86ca98..0x86cac0 */
         uint8_t* mgr = *(uint8_t**)(sys + 0x228); if (!mgr) return;
-        if (*(int32_t*)(mgr + 0x38) <= 4 || (*(uint8_t***)(mgr + 0x40))[4] != spect::ctrl) {
-            Logging.Log("[mk8dx-8p] 7c: manager %p without controller 4 (count %d)", mgr, *(int32_t*)(mgr + 0x38)); return; }
-        mk8dx::Fn<void (*)(uint8_t*, int)>(0x7d4c94)(mgr, 4);
-        Logging.Log("[mk8dx-8p] 7c: automatic kart choice enabled for controller 4 (f4=%d)", spect::ctrl[0xf4]);
+        if (*(int32_t*)(mgr + 0x38) <= v || (*(uint8_t***)(mgr + 0x40))[v] != o) {
+            Logging.Log("[mk8dx-8p] 7c: manager %p without controller %d (count %d)", mgr, v, *(int32_t*)(mgr + 0x38)); return; }
+        mk8dx::Fn<void (*)(uint8_t*, int)>(0x7d4c94)(mgr, v);
+        Logging.Log("[mk8dx-8p] 7c: automatic kart choice enabled for controller %d (f4=%d)", v, o[0xf4]);
     }
 };
 HOOK_DEFINE_TRAMPOLINE(CamCtrlAttachHook) {               /* P2 0xce29c(obj): attach to the director (0xc9074) + slot+0x1b */
@@ -300,8 +295,7 @@ HOOK_DEFINE_TRAMPOLINE(CamCtrlDetachHook) {               /* P3 0xce35c(obj): de
         if (vp < 4) { Orig(o); return; }
         *(uint64_t*)(o + 0xe8) = 0;                           /* as 0xce3b0 */
         int32_t n = *(int32_t*)(o + 0x170); void** v = *(void***)(o + 0x178);
-        int view = spect::View();                             /* same view used in CamCtrlSphereHook */
-        if (view >= 0) for (int i = 0; i < n && v; i++) mk8dx::Fn<void (*)(void*, int, int)>(0x19d3e8)(v[i], 0, view);   /* as 0xce3d8..0xce3fc */
+        for (int i = 0; i < n && v; i++) mk8dx::Fn<void (*)(void*, int, int)>(0x19d3e8)(v[i], 0, vp);   /* as 0xce3d8..0xce3fc (view = cell) */
         *(int32_t*)(o + 0x170) = 0;
     }
 };
@@ -811,6 +805,34 @@ HOOK_DEFINE_TRAMPOLINE(RlmSyncHook) {
 #endif
 namespace m3d8 { static void MenuFrame(uint8_t* m); }   /* step 7 B, defined further down */
 static void DescFrame();   /* step 6d M10, defined further down */
+/* step 11: 0xcf224(mgr) (mgr vt+0xd8) gives every controller i < mgr+0x38 the kart of Scene viewport clamp5(i) and, at race start
+ * (forced mode mgr+0xac = 3 from 0xcf8f4), the start swoop (mode 3). Controllers 4..7 would read entry 4 / entry 0 (P1): the original runs
+ * on controllers 0..3, then the same loop body (0xcf278..0xcf30c, 0xcf3b8..0xcf400) runs on 4..7 with the viewport entry of cell i
+ * (hud8::extraVp, written in SceneInitRace with the same rules as the Scene entries; the empty cell with 5/7 locals is type 2 -> mode 1). */
+HOOK_DEFINE_TRAMPOLINE(CamCtrlStartHook) {               /* 0xcf224 d10183ff */
+    static void Callback(uint8_t* mgr) {
+        int32_t cnt = *(int32_t*)(mgr + 0x38), forced = *(int32_t*)(mgr + 0xac);
+        if (cnt <= 4) { Orig(mgr); return; }
+        *(int32_t*)(mgr + 0x38) = 4; Orig(mgr); *(int32_t*)(mgr + 0x38) = cnt;
+        uint8_t** ca = *(uint8_t***)(mgr + 0x40);
+        uint8_t* scene = mk8dx::Fn<uint8_t* (*)()>(0x8ace60)();
+        /* single-viewport Scene modes (flyover, vt+0x88) leave only vp0 active: cells 5-8 inactive like vp1..3 [HYPOTHESIS] */
+        bool split = view8::split && scene && (reinterpret_cast<view8::Vp*>(scene + 0x38)[1].active | 2) == 3;
+        auto modeTo = [](uint8_t* c, int32_t m) { mk8dx::Fn<void (*)(uint8_t*, int32_t*, int, int, int)>(0xcd4c0)(c, &m, 0, 0, 1); };
+        for (int i = 4; i < cnt && i < 8 && ca; i++) {
+            uint8_t* c = ca[i]; if (!c) continue;
+            const view8::Vp* e = split && i < view8::split ? &hud8::extraVp[i - 4] : nullptr;
+            bool on = e && (e->active | 2) == 3;
+            int32_t kart = on ? e->kart : -1;
+            *(int32_t*)(c + 0xf0) = kart; c[0xf5] = kart >= 0;                    /* 0xcf2b4/0xcf2b8, before 0xcd4c0 */
+            if (!on || kart < 0) continue;
+            if (forced >= 0) modeTo(c, e->type == 2 ? 1 : forced);
+            else if (e->type == 2) { if (*(int32_t*)(c + 0xe8) == 0) modeTo(c, 1); mgr[0xb4] = 1; }
+            else { if (*(int32_t*)(c + 0xe8) != 0) modeTo(c, 0); mgr[0xb4] = 0; }
+            if (MK8DX_LOG) Logging.Log("[mk8dx-8p] 11: controller %d kart %d type %d forced %d -> mode %d", i, kart, e->type, forced, *(int32_t*)(c + 0xe8));
+        }
+    }
+};
 namespace proto {
     constexpr int Views = MK8DX_VIEWS;            /* 6 or 8 */
     constexpr int Extra = Views - 4;
@@ -924,16 +946,16 @@ namespace proto {
         mk8dx::Fn<UpdMtxFn>(0x619a08)(c, c + 8);
         return true;
     }
-    /* P6 (step 7c): camera computed by camera controller 4 in mode 1 (spectator sub-camera). 0x7d2928..0x7d2938 write
+    /* P6 (step 7c, step 11): camera computed by the controller of the cell (mode 1 spectator, mode 3 start swoop). 0x7d2928..0x7d2938 write
        into obj+0x68..0x97 the 3x4 VIEW MATRIX (rows R|t) built by 0xc9e54 [measured in Eden: row 0 = (-1,0,0,tx) in all
-       controllers, also in the original 3P], not pos/at/up; 0x7d2944 sets the fovy of the projection obj+0x28. As in RelCam:
+       controllers, also in the original 3P], not pos/at/up; 0x7d2944 sets the fovy of the projection obj+0x28. From the matrix:
        eye = -R^T t, at = eye - row 2, up = row 1; the director does not apply it (P2): matrix recomputed here. */
 #ifndef MK8DX_SPECTOFF
 #define MK8DX_SPECTOFF 0
 #endif
-    static bool SpectCam(uint8_t* c, uint8_t* pj) {
-        uint8_t* o = spect::ctrl;
-        if (!spect::Valid(o) || *(int32_t*)(o + 0xe8) != 1) return false;
+    static bool CtrlCam(int vp, uint8_t* c, uint8_t* pj) {
+        uint8_t* o = spect::Ctrl(vp);
+        if (!o || *(int32_t*)(o + 0xe8) == 0) return false;                   /* mode 0: the cell shows the kart camera */
         uint8_t* p4 = *(uint8_t**)(o + 0x28);
         if (!p4) return false;
         const float* M = (const float*)(o + 0x68);
@@ -943,8 +965,8 @@ namespace proto {
         mk8dx::Fn<void (*)(void*, float)>(0x61bdd0)(pj, *(float*)(p4 + 0xa0));
         mk8dx::Fn<UpdMtxFn>(0x619a08)(c, c + 8);
         static int logged;
-        if (logged < 3) { logged++; Logging.Log("[mk8dx-8p] 7c: SpectCam eye=%.0f,%.0f,%.0f at=%.0f,%.0f,%.0f up=%.2f,%.2f,%.2f | o+0x20 = o%+ld",
-                                                E[0], E[1], E[2], A[0], A[1], A[2], U[0], U[1], U[2], (long)(*(uint8_t**)(o + 0x20) - o)); }
+        if (logged < 3) { logged++; Logging.Log("[mk8dx-8p] 11: CtrlCam vp %d eye=%.0f,%.0f,%.0f at=%.0f,%.0f,%.0f up=%.2f,%.2f,%.2f | o+0x20 = o%+ld",
+                                                vp, E[0], E[1], E[2], A[0], A[1], A[2], U[0], U[1], U[2], (long)(*(uint8_t**)(o + 0x20) - o)); }
         return true;
     }
     static float offEye[3], offAt[3], offUp[3];
@@ -965,34 +987,6 @@ namespace proto {
         }
         mk8dx::Fn<UpdMtxFn>(0x619a08)(c, c + 8);
     }
-    /* 6b H6b-I (step6b_plan_hud.md §2.2): during the intro the head of the director stack for vp 0 is a type 2 node
-       (prio 20, orbit camera, vp 0..3 only). The extra cells copy the effective camera of 3D Sub0 (view matrix at
-       cam+0x8) carried from P1's kart to the cell's kart, with Sub0's fovy (proj+0xa0, 0x61bdd0). */
-    static bool IntroActive() {
-        uint8_t* head = dir ? *(uint8_t**)(dir + 0x78) : nullptr;
-        return head && *(int32_t*)(head - 0x10 + 0xc) == 2;
-    }
-    static bool RelCam(int k, uint8_t* c, uint8_t* pj, uint8_t* sub0) {
-        uint8_t* c0 = *(uint8_t**)(sub0 + 0x68); uint8_t* p0j = *(uint8_t**)(sub0 + 0x70);
-        float* P0 = Pose(view8::kartOf[0]); float* Pk = Pose(k);
-        if (!c0 || !P0 || !Pk) return false;
-        const float* M = (const float*)(c0 + 0x8);
-        float eye[3], at[3], up[3];
-        for (int i = 0; i < 3; i++) eye[i] = -(M[0 + i] * M[3] + M[4 + i] * M[7] + M[8 + i] * M[11]);
-        for (int i = 0; i < 3; i++) { at[i] = eye[i] - M[8 + i]; up[i] = M[4 + i]; }
-        float le[3], la[3], lu[3], ve[3], va[3];
-        for (int i = 0; i < 3; i++) { ve[i] = eye[i] - P0[9 + i]; va[i] = at[i] - P0[9 + i]; }
-        for (int a = 0; a < 3; a++) { le[a] = Dot(ve, P0 + 3 * a); la[a] = Dot(va, P0 + 3 * a); lu[a] = Dot(up, P0 + 3 * a); }
-        float* E = (float*)(c + 0x38); float* A = (float*)(c + 0x44); float* U = (float*)(c + 0x50);
-        for (int i = 0; i < 3; i++) {
-            E[i] = Pk[9 + i]; A[i] = Pk[9 + i]; U[i] = 0;
-            for (int a = 0; a < 3; a++) { E[i] += Pk[3 * a + i] * le[a]; A[i] += Pk[3 * a + i] * la[a]; U[i] += Pk[3 * a + i] * lu[a]; }
-        }
-        if (p0j) mk8dx::Fn<void (*)(void*, float)>(0x61bdd0)(pj, *(float*)(p0j + 0xa0));
-        mk8dx::Fn<UpdMtxFn>(0x619a08)(c, c + 8);
-        return true;
-    }
-
     static void PerFrame(uint8_t* m) {
         static unsigned long calls;
         uint8_t* scene = mk8dx::Fn<SceneFn>(0x8ace60)();
@@ -1136,21 +1130,14 @@ namespace proto {
             bool empty = view8::split && 4 + j >= view8::nLocal;           /* step 7c: empty cell (5/7 locals) */
             int k = empty ? 0 : view8::split ? view8::kartOf[4 + j] : 4 + j;
             memcpy(proj[j], m + 0x238, 0xc0);
-            bool intro = false, real;
-            if (empty) {                                                   /* P6: spectator camera of controller 4, also in the intro */
-                bool sp = !MK8DX_SPECTOFF && SpectCam(cam[j], proj[j]);   /* MK8DX_SPECTOFF=1: test only (green bisection) */
-                real = sp || DescCam(0, cam[j], proj[j]);                  /* fallback = type 1 extra viewport on kart 0 */
-                static int lastSp = -1;
-                if ((int)sp != lastSp) { lastSp = sp; uint8_t* o = spect::ctrl;
-                    Logging.Log("[mk8dx-8p] 7c: cell %d camera %s (c4=%p valid=%d mode=%d kart=%d) frame %lu", 5 + j, sp ? "spectator" : real ? "kart 0 (fallback)" : "absent",
-                                o, (int)spect::Valid(o), spect::Valid(o) ? *(int32_t*)(o + 0xe8) : -1, spect::Valid(o) ? *(int32_t*)(o + 0xf0) : -1, frames); }
-            } else {
-                intro = view8::split && IntroActive() && RelCam(k, cam[j], proj[j], sub[0]);
-                real = intro || DescCam(k, cam[j], proj[j]);
-            }
+            /* camera of the cell's own controller while it is active (start swoop, spectator), otherwise the kart descriptor */
+            bool own = view8::split && !(empty && MK8DX_SPECTOFF) && CtrlCam(4 + j, cam[j], proj[j]);   /* MK8DX_SPECTOFF=1: test only */
+            bool real = own || DescCam(k, cam[j], proj[j]);                /* empty cell fallback = type 1 extra viewport on kart 0 */
             if (!real) KartCam(k, cam[j]);                                 /* fallback: kart pose */
-            if (j == 0) { static bool lastIntro; if (intro != lastIntro) { lastIntro = intro;
-                Logging.Log("[mk8dx-8p] 6b: relative intro camera %s (frame %lu)", intro ? "ON" : "OFF", frames); } }
+            static int lastOwn[4] = {-1, -1, -1, -1};
+            if ((int)own != lastOwn[j]) { lastOwn[j] = own; uint8_t* o = spect::Ctrl(4 + j);
+                Logging.Log("[mk8dx-8p] 11: cell %d camera %s (controller %p mode=%d kart=%d) frame %lu", 5 + j, own ? "controller" : real ? "kart" : "absent",
+                            o, o ? *(int32_t*)(o + 0xe8) : -1, o ? *(int32_t*)(o + 0xf0) : -1, frames); }
             Cell(4 + j, W, H, r); SetRect(layer[j], r);
             if (j == 0 && (camLog++ % 600) == 0) Logging.Log("[mk8dx-8p] view8: cell 5 kart=%d camera %s", k, real ? "real" : "reconstructed");
             uint8_t* l2 = hud8::layer2d[j];                                /* H2: 2D layer of cell 4+j */
@@ -5680,12 +5667,12 @@ extern "C" void exl_main(void* x0, void* x1) {
             LocalSlotToKartHook::InstallAtOffset(0x86eb1c);
             /* step 7c (report/step7c_spectator.md): fifth camera controller for the empty cell with 5/7 locals, all or nothing */
             if (*reinterpret_cast<uint32_t*>(base + 0xcf040) == 0x321e03e1 && *reinterpret_cast<uint32_t*>(base + 0xce29c) == 0xf81c0ff7
-                && *reinterpret_cast<uint32_t*>(base + 0xce35c) == 0xf81d0ff5 && *reinterpret_cast<uint32_t*>(base + 0xcc834) == 0xf81c0ff7) {
+                && *reinterpret_cast<uint32_t*>(base + 0xce35c) == 0xf81d0ff5 && *reinterpret_cast<uint32_t*>(base + 0xcc834) == 0xf81c0ff7
+                && *reinterpret_cast<uint32_t*>(base + 0xcf224) == 0xd10183ff) {
                 CamCtrlCtorHook::InstallAtOffset(0xcc834);
                 CamCtrlAttachHook::InstallAtOffset(0xce29c);
                 CamCtrlDetachHook::InstallAtOffset(0xce35c);
-                if (!(MK8DX_NO7CFIX & 2) && *reinterpret_cast<uint32_t*>(base + 0xcdd18) == 0xd102c3ff) CamCtrlSphereHook::InstallAtOffset(0xcdd18);
-                else Logging.Log("[mk8dx-8p] 7c: unexpected word at 0xcdd18");
+                CamCtrlStartHook::InstallAtOffset(0xcf224);
                 if (MK8DX_NO7CFIX & 1) Logging.Log("[mk8dx-8p] test: 7c fixes off, mask %d", MK8DX_NO7CFIX);
                 else if (*reinterpret_cast<uint32_t*>(base + 0x1088c8) == 0xf9403808 && *reinterpret_cast<uint32_t*>(base + 0x1088fc) == 0x17fffea3)
                     ScreenFxFlagHook::InstallAtOffset(0x1088c8);
@@ -5694,7 +5681,7 @@ extern "C" void exl_main(void* x0, void* x1) {
                     && *reinterpret_cast<uint32_t*>(base + 0x86cbc8) == 0x320007e1 && *reinterpret_cast<uint32_t*>(base + 0x86cbe4) == 0x17fda02c)
                     SpectAutoHook::InstallAtOffset(0x86ca88);
                 else Logging.Log("[mk8dx-8p] 7c: unexpected words at 0x86ca88");
-                input::Patch(0xcf040, 0x321e03e1, 0x528000a1, "7c P1 0xcf040 camera controller 4 -> 5");
+                input::Patch(0xcf040, 0x321e03e1, 0x52800101, "7c P1 0xcf040 camera controllers 4 -> 8");
             } else Logging.Log("[mk8dx-8p] 7c: unexpected words, spectator controller NOT activated");
             /* step 6b H6b: colour and per-object updates of cells 5-8 (all or nothing) */
             struct W { uintptr_t off; uint32_t word; };

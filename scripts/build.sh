@@ -21,7 +21,7 @@
 #   MK8DX_EXCDIAG      1      crash diagnostics on console: fault context in the registers of the Atmosphère report (hook nnSdk+0x90f38)
 #   MK8DX_LOG          0      '[mk8dx-8p]' log lines and log-only measurements; 0 = distributable build. EDEN REQUIRES MK8DX_LOG=1 (log checks)
 #   MK8DX_MODELDIAG    0      console test: svcBreak if ModelCreateHook finds a model that is not ready (DEAD0001/2)
-#   MK8DX_NO7CFIX      0      test: mask 1 = without effects flag 0x1088c8, 2 = without camera sphere 0xcdd18 (step 7c)
+#   MK8DX_NO7CFIX      0      test: mask 1 = without effects flag 0x1088c8 (step 7c)
 #   MK8DX_LYT8         0      old selection layout test (step 5 A1): 6|8
 #   MK8DX_P3TEST       0      old test of step 3 of step 5b
 #   MK8DX_P7_EXP8INIT  0      old test of step 7 B

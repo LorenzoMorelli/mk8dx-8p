@@ -118,8 +118,8 @@ See STRUCTS.md. Quick references (4.0.1):
 - Partitions: `hud8::cmnPage` = Race page (onCreate 0x53198c, Cmn layout at +0x320), set in AddVpObjects; 0x536a10 in an 8-player race is
   not called.
 - Per-frame switch-on of extras synchronised with 3D Sub0 (`+0x78` bit0 && !mgr+0xc72) and 2D Sub0: no flash before the intro.
-- RelCam: during the intro (head of the director stack vp0 = node of type 2) cells 5-8 copy the camera of Sub0 carried from P1's
-  kart to their own kart, fovy of Sub0. KartCam uses kartOf[0].
+- Intro camera (step 11, replaces RelCam): one camera controller per cell (0xcf040 -> 8, CamCtrlStartHook 0xcf224); cells 5-8 show
+  their controller's camera (start swoop on their own kart, spectator) via `proto::CtrlCam`, then the kart descriptor. KartCam uses kartOf[0].
 - Lakitu: inline 0x10f198 (SetSlot does not hide slots 4..7), trampoline 0x7e9b04 (SetSlot(4+j)), trampoline 0x7e9d40 (H6b-L3:
   array mgr+0x40 reallocated, 4 extra Lakitus with the factory vt+0xc0), inline on the 5 `cmp w8,#1` 0x7e8bd0/0x7e8c8c/0x7e8df0/
   0x7e8eb0/0x7e92b8 (with split 8 camera presets of the 2P: cells 320x360 with the same look as the 2P).
@@ -334,8 +334,13 @@ time-slicing of the renderer's view groups (`0x3cd5c8`, phases 0,0,1,1 unrolled 
 redrawn every frame, cells 1-4 every other frame (also more views per frame -> slower game). Fix: `ViewPhase8Hook` (trampoline
 0x3cd5c8, phase = row of the cell, 2 phases), verified in Eden at 5P/6P (skip counter 300/600 on every used cell, copy pool 8/256).
 The missing-effects part of the issue was fixed in v0.2.0; the issue was renamed to the framerate only (comment of 9 Dec).
+**Step 11 (9 Dec 2026): intro camera of cells 5-8** (docs/notes/step11_intro_camera.md), reported in issue #2 on a real Switch 1:
+cells 5-8 copied P1's start swoop and snapped to their own kart camera at the end (eye jump up to 3.1 in one frame). Fix: one camera
+controller per cell (8 instead of 5) and the race-start loop 0xcf224 extended to controllers 4..7, so every cell runs the game's own
+swoop on its kart; the 7c spectator is the controller of the empty cell. Verified in Eden 5/6/7/8P (jump 0.0 everywhere, sanitizer 0 stops).
 To do, in order:
-1. Console test at 5-6 players (P5/P6 as smooth as P1-P4), then release v0.2.1 (ask before tagging), reply to and close issue #2.
+1. Console test at 5-6 players (P5/P6 as smooth as P1-P4, start swoop of P5/P6 without snap, pause during the intro), then release
+   v0.2.1 (ask before tagging), reply to issue #2 (both reporters) and close it.
 2. Remove the build options that are never toggled (keep only MK8DX_LOG, MK8DX_EXCDIAG, MK8DX_MODELDIAG): always-on fixes lose the
    option (COPY_DE4, ENABLE_EXTRA, GIFT8, PAL8, SEL1ROUND, SEL8B, SLOT_REMAP, P5_HIDE3D, P7_MENU3D8, P7_FLOW8, P7_FORCE8, P7_MENUR8,
    P7_REC16, P7_RING9, VIEWS), always-off experiments lose option and code (DRAW_IN_SUB0, LYT8, NO7CFIX, P3TEST, P7_EXP8INIT, SPECTOFF),
