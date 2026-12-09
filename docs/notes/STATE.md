@@ -338,8 +338,12 @@ The missing-effects part of the issue was fixed in v0.2.0; the issue was renamed
 cells 5-8 copied P1's start swoop and snapped to their own kart camera at the end (eye jump up to 3.1 in one frame). Fix: one camera
 controller per cell (8 instead of 5) and the race-start loop 0xcf224 extended to controllers 4..7, so every cell runs the game's own
 swoop on its kart; the 7c spectator is the controller of the empty cell. Verified in Eden 5/6/7/8P (jump 0.0 everywhere, sanitizer 0 stops).
+**Step 12 (9 Dec 2026): pause / quit-dialog cursor of P5-P8** (docs/notes/step12_pause_cursor.md): the pause loop (0x53e3fc) and the
+quit dialog use the 8-slot cursor (graphic cursors 04..07 with the P5-P8 colours) instead of recolouring graphic cursor 0, which left the
+menu cursor with P5's colour after quitting. Verified in Eden 6P/7P; "No" path and 4P regression still to test.
 To do, in order:
-1. Console test at 5-6 players (P5/P6 as smooth as P1-P4, start swoop of P5/P6 without snap, pause during the intro), then release
+1. Console test at 5-6 players (P5/P6 as smooth as P1-P4, start swoop of P5/P6 without snap, pause during the intro,
+   pause of P5/P6 with quit -> No / Yes and cursor colours, 4P pause), then release
    v0.2.1 (ask before tagging), reply to issue #2 (both reporters) and close it.
 2. Build options cleanup: done (9 Dec). Only MK8DX_LOG, MK8DX_EXCDIAG and MK8DX_MODELDIAG remain; always-on fixes lost the option,
    always-off experiments lost option and code (DRAW_IN_SUB0, LYT8, NO7CFIX, P3TEST, P7_EXP8INIT, SPECTOFF), sizes became constants

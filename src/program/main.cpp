@@ -2206,16 +2206,20 @@ namespace cur8 {
         for (int s = 4; s < 8; s++) if ((uint32_t)(*(int32_t*)Slot(c, s) - 5) < 2) return true;
         return false;
     }
-    static void SetWide(uint8_t* page, bool w, int nLocal) { /* step 4 (or test): cursor of the 8-slot page */
+    static uint8_t* wideUnder;                              /* wide pause cursor under a wide quit Dialog (one level, page 7 only) */
+    /* entry = true: the page is already open, focus and activation of slots 4..N-1 done here (selection). entry = false: called inside the
+       page's own entry (pause / Dialog vt75), the game's activation 0x8afdd0 and Cur8PageFocusHook do them in the original order. */
+    static void SetWide(uint8_t* page, bool w, int nLocal, bool entry = true) { /* cursor of the 8-slot page */
         uint8_t* c = page ? *(uint8_t**)(page + 0x1b0) : nullptr;
         if (!on || !c || *(uint32_t*)(c + 0xb8) != kMagic) return;
         int32_t cnt = *(int32_t*)(c + 0x10); uint8_t** it = *(uint8_t***)(c + 0x18);
         uint32_t bits = 0; for (int p = 4; p < nLocal && p < 8; p++) bits |= 1u << p;
         if (w) {
+            if (wideCur && wideCur != c && *(int32_t*)(page + 0xe8) == 7) wideUnder = wideCur;
             *(int32_t*)(c + 0xbc) = 8; wideCur = c;
             for (int k = 0; k < cnt; k++) if (it[k]) *(uint32_t*)(it[k] + 0x58) |= bits;      /* 0x8af87c: bit p in the items */
             ShowPanes(true);
-            for (int p = 4; p < nLocal && p < 8; p++) {                                        /* like 0x8bb51c.. + 0x8afdd0 */
+            for (int p = 4; entry && p < nLocal && p < 8; p++) {                               /* like 0x8bb51c.. + 0x8afdd0 */
                 if ((*(uint32_t*)(page + 0x190) >> p) & 1) SetFoc(p, page);
                 uint8_t* sl = Slot(c, p);
                 if (*(int32_t*)sl < 3) {
@@ -2232,12 +2236,13 @@ namespace cur8 {
                 if (foc[p - 4] == page) foc[p - 4] = nullptr;
             }
             for (int k = 0; k < cnt; k++) if (it[k]) *(uint32_t*)(it[k] + 0x58) &= ~0xf0u;
-            *(int32_t*)(c + 0xbc) = 4; if (wideCur == c) wideCur = nullptr;
-            ShowPanes(false);
+            *(int32_t*)(c + 0xbc) = 4;
+            if (wideCur == c) { wideCur = wideUnder; wideUnder = nullptr; }
+            if (!wideCur) ShowPanes(false);
             Logging.Log("[mk8dx-8p] cur8: cursor %p back to 4 slots", c);
         }
     }
-    static void Reset() { wideCur = nullptr; for (auto& f : foc) f = nullptr; if (on) ShowPanes(false); }   /* SceneInitHook */
+    static void Reset() { wideCur = wideUnder = nullptr; for (auto& f : foc) f = nullptr; if (on) ShowPanes(false); }   /* SceneInitHook */
     static int cwAct, cwDraw;                              /* step 7 (b) diagnostics */
     static int CwSlot(uint8_t* c) {                         /* 4-slot cursor of a CharaList 0x01/0x02/0x5e/0x64 -> 4..7, otherwise -1 */
         if (!p4::one || !c || *(uint32_t*)(c + 0xb8) != kMagic || Wide(c)) return -1;
@@ -2331,22 +2336,32 @@ HOOK_DEFINE_TRAMPOLINE(Cur8RestoreHook) {                  /* 0x8afc54: slots fr
 /* step 7f: Dialog page (id 7, always in the list above the menu pages): opening 0x49be54 and closing 0x49c118 update bit p of +0x190 and
    focus only for pads 0..3 (unrolled). When closed it stayed fffffff0: it owned pads 4..7 and, when the focus of pads 4..7 has to be re-chosen (FocusExtra:
    highest page with bit p), it took them -> after the gift P5-P8 had no down/left/right/A/B. Same flow extended to pads 4..7. */
-namespace pause8 { static void TintCursor0(int frame); }   /* step 7, defined further below */
+/* Quit Dialog of a pause owned by P5-P8 (owner Dialog+0x1e4, copied by 0x49b640 before the opening): the Dialog puts its owner on
+   slot = owner pad (vt75 0x49d570, 0x8af3f4 at 0x49dc90/0x49ddb0) like the pause; with an owner 4..7 its cursor becomes 8-slot on top of
+   the pause's (graphic cursor 4..7 = the owner's colour), back to 4 at the closing. */
 HOOK_DEFINE_INLINE(DialogOpen8Hook) {                    /* 0x49bf0c (x19 = Dialog, x20 = mgr UI): after the 4 setFocus calls of the opening */
     static void Callback(exl::hook::InlineCtx* ctx) {
         uint8_t* dg = (uint8_t*)ctx->X[19]; *(uint32_t*)(dg + 0x190) |= 0xf0u;
         if (!cur8::wideCur) return;
         int n = menu8::LocalCount(); if (n > 8) n = 8;
+        int o = *(int32_t*)(dg + 0x1e4); uint8_t* under = *(uint8_t**)(cur8::wideCur + 8);
+        if (view8::split && o >= 4 && o < n && under && *(int32_t*)(under + 0xe8) == 0x6f) {
+            cur8::SetWide(dg, true, n, false);
+            Logging.Log("[mk8dx-8p] dialog8: quit dialog of P%d with 8 slots over the pause", o + 1);
+        }
         for (int p = 4; p < n; p++) mk8dx::Fn<void (*)(uint8_t*, int, uint8_t*)>(0x8bd5f8)((uint8_t*)ctx->X[20], p, dg);
     }
 };
 HOOK_DEFINE_INLINE(DialogClose8Hook) {                   /* 0x49c1ac (x19 = Dialog, x20 = mgr UI): after the 4 setFocus(p, nullptr) calls of the closing */
     static void Callback(exl::hook::InlineCtx* ctx) {
         uint8_t* dg = (uint8_t*)ctx->X[19]; *(uint32_t*)(dg + 0x190) &= ~0xf0u;
-        if (int o = *(int32_t*)(dg + 0x1e4); o >= 4 && o < 8) pause8::TintCursor0(1);    /* dialog8: graphic cursor 0 yellow again (P1) */
         if (!cur8::wideCur) return;
         int n = menu8::LocalCount(); if (n > 8) n = 8;
         for (int p = 4; p < n; p++) mk8dx::Fn<void (*)(uint8_t*, int, uint8_t*)>(0x8bd5f8)((uint8_t*)ctx->X[20], p, nullptr);
+        if (cur8::Wide(*(uint8_t**)(dg + 0x1b0))) {
+            cur8::SetWide(dg, false, 0);
+            Logging.Log("[mk8dx-8p] dialog8: quit dialog closed, wide cursor back to %p", cur8::wideCur);
+        }
     }
 };
 /* 0x8b3b3c (unloading of a page group): removes the pages from the list, clears the focus of pads 0..3 (0x8bd5f8(mgr, p, nullptr)
@@ -2361,19 +2376,9 @@ HOOK_DEFINE_INLINE(PageGroupUnload8Hook) {               /* 0x8b3c0c ldr x0,[x19
         }
     }
 };
-namespace pause8 { static int Owner(uint8_t* cur); }        /* step 7, defined further below */
 HOOK_DEFINE_TRAMPOLINE(Cur8ActivateHook) {                 /* 0x8afdd0: activates the slots (0x8bb4fc) */
     static void Callback(uint8_t* c) {
         Orig(c);
-        /* dialog8: 0x8afdd0 tries slot i with pad i (0..3, unrolled): slot 0, shared by pads >= 4, is tried only with pad 0. With the
-           pause or the Dialog of an owner 4..7 pad 0 is not in the mask -> slot 0 in state 2 (selector absent until one
-           moves). Same step as the game for the owner's pad. */
-        if (!cur8::Wide(c) && *(int32_t*)(c + 0x10) && *(int32_t*)(c + 0x28) == 2)
-            if (int p = pause8::Owner(c); p >= 4) {
-                *(int32_t*)(c + 0x28) = 1;
-                mk8dx::Fn<bool (*)(uint8_t*, int, int, int, int, int)>(0x8af3f4)(c, p, *(int32_t*)(c + 0x30), 0, 1, 0);
-                if (*(int32_t*)(c + 0x28) == 1) *(int32_t*)(c + 0x28) = 2;
-            }
         if (int s = cur8::CwSlot(c); s >= 4 && *(int32_t*)(c + 0x10) && *(int32_t*)cur8::Slot(c, 0) == 2)    /* step 7 (b): variants window 4..7 */
             cur8::AsWide(c, s, [&] { uint8_t* sv = cur8::Slot(c, s); *(int32_t*)sv = 1; cur8::cwAct++;
                 mk8dx::Fn<bool (*)(uint8_t*, int, int, int, int, int)>(0x8af3f4)(c, s, *(int32_t*)(sv + 8), 0, 1, 0);
@@ -4537,7 +4542,6 @@ HOOK_DEFINE_TRAMPOLINE(KartFrameHook) {                  /* 0x4c2820 (kart per f
 };
 HOOK_DEFINE_TRAMPOLINE(PageLinkHook) {                   /* 0x8ba5fc(page, link): transition; intercepts the kart advance at round 1 */
     static void Callback(uint8_t* page, uint8_t* link) {
-        if (page && *(int32_t*)(page + 0xe8) == 0x6f) pause8::TintCursor0(1);   /* step 7: exit from pause -> P1 cursor yellow */
         if (page && link == page + 0x1d0 && *(int32_t*)(page + 0xe8) == 0x31 && sel8::kartRound == 1 && sel8::TwoRounds()) {
             page[0x498] = 0; *(int32_t*)(page + 0x184) = sel8::kart184;     /* undo what 0x4c2a44 did */
             sel8::kartRound = 2; padui::round2 = true;
@@ -4636,30 +4640,7 @@ HOOK_DEFINE_TRAMPOLINE(LayerSubDrawJobHook) {            /* 0x684148(display, ct
  * P5 key scanner 0x8b4038 (pads 0..4 unrolled) extended to pads 5..7. */
 namespace pause8 {
     static char name8[] = "L_SwitchBtns8pl_00"; static int logged;
-    /* step7_plan_cursor.md §4: the page cursor (pause+0x1b0) has 4 slots (pad clamped to 0 for pad >= 4) and reads pads 0..3
-       in 0x8b0084; the graphic cursor i (cm_Page_Cursor+0x1d0[i]) has its colour = frame i+1 of ColorChange (4.0.1: 7..10 = P5..P8). */
-    static int tint = 1;
-    static void TintCursor0(int frame) {                   /* 0x442ca0(obj, n): ColorChange frame of graphic cursor 0 */
-        if (frame == tint) return;
-        uint8_t* cp = mk8dx::Fn<uint8_t* (*)()>(0x8bf228)();
-        uint8_t* g0 = cp ? *(uint8_t**)(cp + 0x1d0) : nullptr;
-        if (!g0) return;
-        mk8dx::Fn<void (*)(uint8_t*, int)>(0x442ca0)(g0, frame);
-        tint = frame;
-    }
     static bool active, pollHooked;                        /* pause-at-8 block installed / 0x8b0084 hooked (also by step 3) */
-    static int Owner(uint8_t* cur) {                       /* pauser >= 4 of the active pause (or owner >= 4 of the Dialog) that owns cur, otherwise -1 */
-        if (!active || !view8::split || !cur) return -1;
-        uint8_t* pg = *(uint8_t**)(cur + 0x8);
-        if (!pg || !(*(uint32_t*)(pg + 0x1a8) >> 31)) return -1;
-        int id = *(int32_t*)(pg + 0xe8), p;
-        if (id == 0x6f) p = pg[0x51c];
-        /* Dialog (id 7, e.g. "Do you really want to quit?" of the pause): owner = request+0x14 copied into Dialog+0x1e4 (pause+0x3d4 =
-           pauser, 0x53e220); the entry vt75 0x49d570 leaves only the owner's bit in +0x1a8, but 0x8b0084 reads only pads 0..3. */
-        else if (id == 7 && !cur8::Wide(cur)) p = *(int32_t*)(pg + 0x1e4);
-        else return -1;
-        return (p >= 4 && p < 8 && p < view8::nLocal) ? p : -1;
-    }
 }
 HOOK_DEFINE_REPLACE(PauseLayoutNameHook) {                 /* 0x53c818: vt13 of Race_Pause (0x6f) */
     static const char* Callback(void*) {
@@ -4696,50 +4677,25 @@ HOOK_DEFINE_TRAMPOLINE(PauseSgBindHook) {                  /* 0x51bc10: vt9 of t
         Logging.Log("[mk8dx-8p] P3: SingleMultiChange frame %d", view8::split == 8 ? 3 : 2);
     }
 };
-HOOK_DEFINE_INLINE(PauseAssignExtraHook) {                 /* 0x53e404, after the 0..3 loop of vt75 0x53e0bc; x19 = pause page */
+/* Pause vt75 0x53e0bc: loop i = 0..3 (`cmp w20,#4` 0x53e3fc): the pauser gets bit i in the buttons (+0x88) and page+0x1a8 and slot i of the
+   page cursor (0x8af3f4 at 0x53e314, graphic cursor i = colour of player i+1); the other pads release slot i (0x8afaf0 at 0x53e3f4).
+   Same loop up to the number of locals in a 5-8 player race, on the 8-slot cursor (slot/graphic p+4 for pad p >= 4, cur8 clamps).
+   The word becomes `cmp w20,#8`; the hook (before the cmp, w20 = i+1) makes the cursor wide at the end of i = 3 and ends the loop at lim. */
+HOOK_DEFINE_INLINE(Pause8LoopHook) {                       /* 0x53e3fc 7100129f -> 7100229f; x19 = pause page */
     static void Callback(exl::hook::InlineCtx* ctx) {
-        if (!view8::split) return;
-        uint8_t* p = (uint8_t*)ctx->X[19];
-        int pauser = p[0x51c], nb = *(int32_t*)(p + 0x1e8);
-        uint8_t** btn = (uint8_t**)*(uintptr_t*)(p + 0x1f0);
-        uint8_t* cur = *(uint8_t**)(p + 0x1b0);                                     /* `ldr x0,[x19,#0x1b0]` (0x53e2fc) */
-        if (!cur) return;
-        for (int i = 4; i < view8::nLocal && i < 8; i++) {
-            uint32_t bit = 1u << i;
-            if (i == pauser) {
-                for (int k = 0; k < nb; k++) *(uint32_t*)(btn[k] + 0x88) |= bit;
-                *(uint32_t*)(p + 0x1a8) |= bit;
-            } else {                                                                /* no 0x8afaf0(cur,i): clamp -> slot 0 */
-                for (int k = 0; k < nb; k++) *(uint32_t*)(btn[k] + 0x88) &= ~bit;
-                if (p[0x51d]) *(uint32_t*)(p + 0x1a8) |= bit; else *(uint32_t*)(p + 0x1a8) &= ~bit;
-            }
+        uint8_t* pg = (uint8_t*)ctx->X[19]; uint8_t* c = *(uint8_t**)(pg + 0x1b0);
+        int n = view8::nLocal < 8 ? view8::nLocal : 8;
+        if (ctx->W[20] == 4 && view8::split && n > 4 && c && !cur8::Wide(c)) {
+            cur8::SetWide(pg, true, n, false);
+            Logging.Log("[mk8dx-8p] P4: pause of P%d, 8-slot cursor (locals %d)", pg[0x51c] + 1, n);
         }
-        if (pauser >= 4 && pauser < 8 && nb > 0)                                    /* slot 0 (already released by P1) to the pauser */
-            mk8dx::Fn<void (*)(uint8_t*, int, int, int, int, int)>(0x8af3f4)(cur, pauser, *(int32_t*)(btn[0] + 0x98), 0, 1, 0);
-        pause8::TintCursor0(pauser >= 4 && pauser < 8 ? 7 + (pauser - 4) : 1);
-        Logging.Log("[mk8dx-8p] P4: pause of P%d, mask 0x%x, buttons %d, cursor colour %d", pauser + 1,
-                    *(uint32_t*)(p + 0x1a8), nb, pause8::tint);
+        int lim = view8::split && cur8::Wide(c) ? n : 4;
+        if ((int)ctx->W[20] >= lim) ctx->X[20] = 8;
     }
 };
-/* Dialog with owner 4..7: the buttons (Dialog+0x15d0..0x15f8) have the controls' default mask 0x8000000f (ctor 0x8ad8d4) and
-   the entry 0x49d570 adds only bit 31 (0x49dc30.. for 2 buttons, 0x49dd2c.. for 3) right before activating the cursor for the
-   owner (0x8af3f4 at 0x49dc90 / 0x49ddb0, which requires the pad's bit in the button's mask, otherwise state 2 and no
-   selector). For an owner 0..3 its bit is already there; for 4..7 I add it at the same point. Graphic cursor 0 (slot 0 for
-   pads >= 4) takes the owner's colour (frame 7..10), like slot o for owners 0..3. */
-HOOK_DEFINE_INLINE(DialogOwnerBtn8Hook) {                  /* 0x49dc50 / 0x49dd5c `ldr x8,[x19,#0x15d0|0x15e8]`: after the `orr #0x80000000` */
-    static void Callback(exl::hook::InlineCtx* ctx) {
-        uint8_t* dg = (uint8_t*)ctx->X[19];
-        int o = *(int32_t*)(dg + 0x1e4);
-        if (!view8::split || o < 4 || o >= 8 || o >= view8::nLocal) return;
-        for (int off = 0x15d0; off <= 0x15f8; off += 8)
-            if (uint8_t* b = *(uint8_t**)(dg + off)) *(uint32_t*)(b + 0x88) |= 1u << o;
-        pause8::TintCursor0(7 + (o - 4));
-    }
-};
-HOOK_DEFINE_TRAMPOLINE(CursorPollHook) {                   /* 0x8b0084: 0x8b00e0(cur, 0..3) unrolled -> also the pauser >= 4 */
+HOOK_DEFINE_TRAMPOLINE(CursorPollHook) {                   /* 0x8b0084: 0x8b00e0(cur, 0..3) unrolled -> also pads 4..7 on the 8-slot cursor */
     static void Callback(uint8_t* cur) {
-        int p = pause8::Owner(cur);
-        if (p < 0) {
+        {
             Orig(cur);
             if (cur8::Wide(cur) && *(int32_t*)(cur + 0x10))                  /* step 5b step 3: pads 4..7 (0x8ba634 discards q >= N) */
                 for (int q = 4; q < 8; q++) mk8dx::Fn<void (*)(uint8_t*, int)>(0x8b00e0)(cur, q);
@@ -4770,19 +4726,6 @@ HOOK_DEFINE_TRAMPOLINE(CursorPollHook) {                   /* 0x8b0084: 0x8b00e0
                     }
                 }
             }
-            return;
-        }
-        uint32_t* m = (uint32_t*)(*(uint8_t**)(cur + 0x8) + 0x1a8);
-        uint32_t save = *m;
-        *m = save & ~1u;                                   /* P1 does not drive the shared slot 0 */
-        Orig(cur);
-        *m = save;
-        mk8dx::Fn<void (*)(uint8_t*, int)>(0x8b00e0)(cur, p);
-        static int n;
-        if ((n++ % 120) == 0) {
-            uint8_t* mgr = mk8dx::Fn<uint8_t* (*)()>(0x8bdc8c)(); uint8_t* pg = *(uint8_t**)(cur + 8);
-            Logging.Log("[mk8dx-8p] C: pauser P%d slot0 state %d idx %d focus=%d", p + 1, *(int32_t*)(cur + 0x28), *(int32_t*)(cur + 0x30),
-                        mgr ? (int)(*(uint8_t**)(mgr + 0xc68) == pg) : -1);
         }
     }
 };
@@ -5705,23 +5648,17 @@ extern "C" void exl_main(void* x0, void* x1) {
     /* step 7: pause at 8 (all or nothing) */
     if (*reinterpret_cast<uint32_t*>(base + 0x53c818) == 0xa9bf7bfd && *reinterpret_cast<uint32_t*>(base + 0x53d68c) == 0x710012ff
         && *reinterpret_cast<uint32_t*>(base + 0x53d3a8) == 0xa90ba3fc && *reinterpret_cast<uint32_t*>(base + 0x53d678) == 0xf90063e8
-        && *reinterpret_cast<uint32_t*>(base + 0x51bc10) == 0xd10143ff && *reinterpret_cast<uint32_t*>(base + 0x53e404) == 0x320007e8
+        && *reinterpret_cast<uint32_t*>(base + 0x51bc10) == 0xd10143ff
         && *reinterpret_cast<uint32_t*>(base + 0x8b4038) == 0xf81e0ff3) {
         PauseLayoutNameHook::InstallAtOffset(0x53c818);
         input::Patch(0x53d68c, 0x710012ff, 0x710022ff, "step7 P2 pause panels 4 -> 8");
         PauseBtnsNameCreateHook::InstallAtOffset(0x53d3a8);
         PauseBtnsNameHideHook::InstallAtOffset(0x53d678);
         PauseSgBindHook::InstallAtOffset(0x51bc10);
-        PauseAssignExtraHook::InstallAtOffset(0x53e404);
         BtnScanHook::InstallAtOffset(0x8b4038);
         pause8::active = true;
         if (*reinterpret_cast<uint32_t*>(base + 0x8b0084) == 0xf81e0ff3) { CursorPollHook::InstallAtOffset(0x8b0084); pause8::pollHooked = true; }
         else Logging.Log("[mk8dx-8p] step7: unexpected word at 8b0084, pause cursor 5-8 NOT activated");
-        if (pause8::pollHooked && *reinterpret_cast<uint32_t*>(base + 0x49dc50) == 0xf94aea68 && *reinterpret_cast<uint32_t*>(base + 0x49dc4c) == 0xb9008909
-            && *reinterpret_cast<uint32_t*>(base + 0x49dd5c) == 0xf94af668 && *reinterpret_cast<uint32_t*>(base + 0x49dd58) == 0xb9008909) {
-            DialogOwnerBtn8Hook::InstallAtOffset(0x49dc50); DialogOwnerBtn8Hook::InstallAtOffset(0x49dd5c);
-            Logging.Log("[mk8dx-8p] dialog8: dialog with owner 5-8 installed");
-        } else Logging.Log("[mk8dx-8p] dialog8: unexpected words at 0x49dc50/0x49dd5c, dialog with owner 5-8 NOT activated");
     } else Logging.Log("[mk8dx-8p] step7: unexpected words, pause at 8 NOT activated");
     {   /* step5b step 3: cursor selector with 8 virtual slots (report/step5b_plan_p3.md) */
         bool ok = true;
@@ -5754,6 +5691,10 @@ extern "C" void exl_main(void* x0, void* x1) {
             if (*reinterpret_cast<uint32_t*>(base + 0x49bf0c) == 0xa9417bfd && *reinterpret_cast<uint32_t*>(base + 0x49c1ac) == 0xf94ada68) {
                 DialogOpen8Hook::InstallAtOffset(0x49bf0c); DialogClose8Hook::InstallAtOffset(0x49c1ac);
             } else Logging.Log("[mk8dx-8p] cur8: unexpected words at 49bf0c/49c1ac, Dialog stays at 4 pads");
+            if (pause8::active && *reinterpret_cast<uint32_t*>(base + 0x53e3fc) == 0x7100129f) {         /* pause loop up to the locals (8-slot cursor) */
+                input::Patch(0x53e3fc, 0x7100129f, 0x7100229f, "step7 pause loop 4 -> 8");
+                Pause8LoopHook::InstallAtOffset(0x53e3fc);
+            } else Logging.Log("[mk8dx-8p] step7: unexpected word at 53e3fc, pause of P5-P8 NOT activated");
             if (*reinterpret_cast<uint32_t*>(base + 0x8b3c0c) == 0xf9400e60) PageGroupUnload8Hook::InstallAtOffset(0x8b3c0c);
             else Logging.Log("[mk8dx-8p] cur8: unexpected word at 8b3c0c, page group unloading at 4 pads");
             Cur8AnyHook::InstallAtOffset(0x8ae2a4);      Cur8DrawHook::InstallAtOffset(0x8b01ec);
