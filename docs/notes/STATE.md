@@ -341,16 +341,13 @@ swoop on its kart; the 7c spectator is the controller of the empty cell. Verifie
 **Step 12 (9 Dec 2026): pause / quit-dialog cursor of P5-P8** (docs/notes/step12_pause_cursor.md): the pause loop (0x53e3fc) and the
 quit dialog use the 8-slot cursor (graphic cursors 04..07 with the P5-P8 colours) instead of recolouring graphic cursor 0, which left the
 menu cursor with P5's colour after quitting. Verified in Eden 6P/7P/8P (quit -> No / Yes) and 4P regression.
-To do, in order:
-1. Console test at 5-6 players (P5/P6 as smooth as P1-P4, start swoop of P5/P6 without snap, pause during the intro,
-   pause of P5/P6 with quit -> No / Yes and cursor colours, 4P pause), then release
-   v0.2.1 (ask before tagging), reply to issue #2 (both reporters) and close it.
-2. Build options cleanup: done (9 Dec). Only MK8DX_LOG, MK8DX_EXCDIAG and MK8DX_MODELDIAG remain; always-on fixes lost the option,
-   always-off experiments lost option and code (DRAW_IN_SUB0, LYT8, NO7CFIX, P3TEST, P7_EXP8INIT, SPECTOFF), sizes became constants
-   (kTexDesc, kKartWork8, kMenuHeap8). Release machine code identical apart from addresses and one line-number constant. Options named
-   in older notes no longer exist.
-3. Eden performance 5-8P against 4P: closed (9 Dec). Same session: 8P 28-38 frames/s with the fix, 18-27 with v0.1.0 (6 views per
-   frame): the frame rate follows the views per frame, no regression (step10_view_phases.md §4).
+Steps 10-12 verified on a real Switch 1 (10 Dec 2026: 5P/6P docked and handheld, intro camera, pause of P5/P6 with quit -> No / Yes).
+Build options cleanup done (9 Dec): only MK8DX_LOG, MK8DX_EXCDIAG and MK8DX_MODELDIAG remain; options named in older notes no longer exist.
+Next: no open issue on GitHub. Candidates: 7-8 players on hardware (needs 8 controllers), open points below.
+
+**Release v0.3.0 (10 Dec 2026)**: tag on commit bb1b3a7, zip `mk8dx-8p-release-v0.3.0.zip` attached by the CI (same subsdk9 as the
+console-tested package b47d500), release notes written with `gh`. Contains steps 10-12 (P5-P8 frame rate, race start camera, pause cursor
+colour) and the build options cleanup. Issue #2 answered (both reporters) and closed.
 
 **Release v0.2.0 (8 Dec 2026)**: tag on commit fece237, zip attached by the CI (latest release), renamed by hand to `mk8dx-8p-release-v0.2.0.zip`; from now on
 `scripts/package.sh` names packages after the tag.
