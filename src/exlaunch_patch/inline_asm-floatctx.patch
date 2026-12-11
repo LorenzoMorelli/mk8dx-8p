@@ -1,0 +1,33 @@
+mk8dx-8p: float inline hook stub with the context layout of InlineFloatCtx (general registers at sp, float registers after them, LR in X[30]).
+--- a/source/lib/hook/nx64/inline_asm.s
++++ b/source/lib/hook/nx64/inline_asm.s
+@@ -116,8 +116,15 @@
+ CODE_END
+ 
+ CODE_BEGIN exl_inline_float_hook_impl
+-    armBackupRegisters
++    /* mk8dx-8p (src/exlaunch_patch/inline_asm-floatctx.patch): InlineFloatCtx is InlineCtx (general registers, +0) followed by the
++       float registers (+CTX_STACK_BASE_SIZE), but the original order stored the float registers below the general ones and passed
++       sp, so ctx->X[n] read q registers. Layout here: the entrypoint's LR backup at entry sp - 0x10 (kept out of the context),
++       then the float registers, then the general registers at sp. LR is copied into ctx->X[30] and back, as in the plain stub. */
++    sub sp, sp, #0x10
+     armBackupFloatRegisters
++    armBackupRegisters
++    ldr x0, [sp, #(CTX_STACK_BASE_SIZE + CTX_STACK_FLOAT_SIZE)]
++    str x0, [sp, #0xF0]
+ 
+     /* LR contains a pointer to the called entry here. */
+     mov x19, lr
+@@ -131,8 +138,11 @@
+     /* Keep a hold of entry pointer before restoring all the registers. */
+     mov lr, x19
+ 
+-    armRecoverFloatRegisters
++    ldr x0, [sp, #0xF0]
++    str x0, [sp, #(CTX_STACK_BASE_SIZE + CTX_STACK_FLOAT_SIZE)]
+     armRecoverRegisters
++    armRecoverFloatRegisters
++    add sp, sp, #0x10
+ 
+     /* Return to entry. */
+     ret

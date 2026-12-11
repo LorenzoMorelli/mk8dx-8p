@@ -6,7 +6,7 @@
 #        MK8DX_LOG=1 scripts/build.sh      (build for Eden and "diagnostic" build: logs on)
 #        VAR=value ... scripts/build.sh     (for tests only; the defaults are those of the "normal" mod)
 # Steps: copies the exlaunch/ submodule (which stays untouched) into build/exlaunch/, overlays src/program/, config.mk and config.json, applies
-# the src/exlaunch_patch/*.patch patches (NZCV stub, trampoline pool, svcGetInfo for SaltyNX), then runs make in the $DKP_IMAGE Docker container.
+# the src/exlaunch_patch/*.patch patches (NZCV stub, float stub context, trampoline pool, svcGetInfo for SaltyNX), then runs make in the $DKP_IMAGE Docker container.
 # Output: build/exlaunch/deploy/subsdk9 + main.npdm, full log in build.log. Install in Eden: scripts/deploy.sh; launch: scripts/run-eden.sh.
 #
 # Variables (optional, passed to gcc as -D<name>=<value>):

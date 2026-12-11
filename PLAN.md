@@ -37,6 +37,9 @@ Every hook site is checked against the expected instruction word before installi
 The submodule is never modified. If an exlaunch update changes the patched lines, `patch` fails and the build stops.
 
 - `inline_asm-nzcv.patch`: the inline-hook stub also saves and restores NZCV (hooks placed between `cmp` and `b.cond`).
+- `inline_asm-floatctx.patch`: the float inline-hook stub (`InlineFloatCtx` callbacks) saves the float registers first, so the context
+  passed in x0 has the general registers at +0 and the float registers at +0x100 as the struct declares (upstream order passed q0..q15
+  as `ctx->X`). The entrypoint's LR backup (entry sp - 0x10) stays above both blocks and is copied to `ctx->X[30]` and back.
 - `hook_impl-trampolines.patch`: off-by-one in the trampoline pool fixed; `TrampolinesUsed()`/`TrampolinesMax()` for the startup log
   (the pool size itself is `JitSize` = 0x20000 in `src/program/setting.hpp`).
 - `common-sorted-sources.patch`: module and source directory lists sorted, so the link order (and the binary) does not depend on the
