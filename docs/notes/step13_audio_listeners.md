@@ -917,6 +917,16 @@ split included); W3-W6 only change w9 in 6..9, impossible with v <= 3; W10 is id
 5. Every 300 frames in split, for v < n: `w8: e[%d] mask %x depth %.1f under %d`.
 6. W10: first 8 calls with vp >= 4: `w8: reset view %d (count %d)`.
 
+### A.7 Result (Eden, 11 Dec 2026, driven with a virtual keyboard)
+- Startup: `env8` hooks installed, trampolines 374 / 655, step 1a/1b lines, 34 `patch 7d`, 0 unmapped accesses in the whole run.
+- 8P race on a course with long underwater parts: W created after SceneInitRace with cap 8 (split 8, mode 4); views 4..7 use camera
+  slots 14..17 and karts 4..7 at every site, no fallback to slot 2; the per-view state entries e[0..7] show independent depths
+  (e.g. e[4] 2.4, e[0] 32.3) and the under-water flag; water effects drawn in all 8 cells; resets of views 4..7 go through Orig
+  (count 8). Abandon -> menu OK.
+- 4P race on the same course: cap 4, no remap/kart lines, underwater effects as in vanilla.
+- M2 order: W is created after SceneInitRace in the race scene [V log]. Not run: 5P/7P, GDB sanitizer, heap growth measured only as
+  "allocatable" at creation (0xa50ddb0 in 8P vs 0xac93020 in 4P, different moments of the session).
+
 ### A.6 Eden test (maintainer drives, "fatto")
 1. Startup log: step 1a/1b lines, `w8: hooks installed`, trampolines about 374 / 655, 0 unmapped.
 2. 1P and 4P race: `W cap 4`, no `w8: view` lines.

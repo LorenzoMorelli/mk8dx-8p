@@ -255,11 +255,16 @@ namespace spect {
     /* renderer view of the empty cell: cell 4+j = view 4+j = controller 4+j, the empty cell is the nLocal-th (5P -> 5, 7P -> 7) */
     static int View() { return view8::split && (view8::nLocal & 1) ? view8::nLocal : -1; }
 }
+static int env8ResetLog;
 HOOK_DEFINE_TRAMPOLINE(ScreenFxFlagHook) {                /* 0x1088c8(sys+0x268, vp): per-view flag with csel on entry 0 if vp >= count:
-                                                             with vp 4 it would end up on P1; the empty cell has no on-screen effects. Only the
-                                                             final count is redone (tail call 0x108388) */
+                                                             a vp beyond the entries of W would end up on P1's; then only the final
+                                                             count is redone (tail call 0x108388) */
     static void Callback(uint8_t* self, int32_t vp) {
-        if (vp >= 4) { mk8dx::Fn<void (*)(uint8_t*)>(0x108388)(self); return; }
+        /* step 13 A (W10): with capacity 8 the views 4..7 have their own entry: Orig (its `vp < fx+0x1b0` check stops controllers
+           without a view). Only a vp beyond the entries of W would end up on P1's entry 0 */
+        uint8_t* w = *(uint8_t**)(self + 0x70);
+        if (w && vp >= *(int32_t*)(w + 0xd8)) { mk8dx::Fn<void (*)(uint8_t*)>(0x108388)(self); return; }
+        if (vp >= 4 && env8ResetLog < 8) { env8ResetLog++; Logging.Log("[mk8dx-8p] env8: reset view %d (count %d)", vp, w ? *(int32_t*)(w + 0xd8) : -1); }
         Orig(self, vp);
     }
 };
@@ -4965,12 +4970,85 @@ HOOK_DEFINE_INLINE(ScreenSlot8B) { static void Callback(exl::hook::InlineCtx* c)
 HOOK_DEFINE_INLINE(ScreenSlot8C) { static void Callback(exl::hook::InlineCtx* c) { ScreenSlot8<22, 19>::Fix(c); } };   /* 0x14f094 `cmn w22,#1` */
 HOOK_DEFINE_INLINE(ScreenSlot8D) { static void Callback(exl::hook::InlineCtx* c) { ScreenSlot8<23, 19>::Fix(c); } };   /* 0x14f534 `cmn w23,#1` */
 HOOK_DEFINE_INLINE(ScreenSlot8E) { static void Callback(exl::hook::InlineCtx* c) { ScreenSlot8<23, 21>::Fix(c); } };   /* 0x14fcdc `cmn w23,#1` (object x21) */
-HOOK_DEFINE_INLINE(ScreenLayer8Hook) {                    /* A2 0x14f0b4 / 0x14fcfc `add x11,x8,w9,sxtw #3`: w9 = slot+2 -> the cell's 3D layer */
+namespace fx8 { static int layerFallLog, layerLog; }
+HOOK_DEFINE_INLINE(ScreenLayer8Hook) {                    /* A2 0x14f0b4 / 0x14fcfc, Blooper, W 0x106adc/0x1070b4/0x1077f4/0x107c38
+                                                             `add x11,x8,w9,…`: x8 = layer table [[0x12fa5e0]]+0x48, w10 = its count,
+                                                             w9 = slot+2 -> the cell's 3D layer (3D Sub4..7 = slot 14..17) */
     static void Callback(exl::hook::InlineCtx* ctx) {
         int s = (int32_t)ctx->W[9];
-        if (view8::split && s >= 6 && s < 6 + proto::Extra) ctx->W[9] = proto::FirstSlot + (s - 6);   /* 3D Sub4..7 = slot 14..17 */
+        if (!view8::split || s < 6 || s >= 6 + proto::Extra) return;
+        int j = s - 6, slot = proto::FirstSlot + j;
+        uint8_t** tab = (uint8_t**)ctx->X[8];
+        /* only the layer registered by the current proto::Create; otherwise slot 2 (3D Main, always present): slots 6..9 are 2D
+           layers, which fail the game's Layer3D check and make it read address 0x68 (crash on hardware) */
+        bool ok = proto::layer[j] && tab && slot < (int32_t)ctx->W[10] && tab[slot] == proto::layer[j];
+        ctx->W[9] = ok ? slot : 2;
+        if (!ok && fx8::layerFallLog < 8) { fx8::layerFallLog++; Logging.Log("[mk8dx-8p] env8: view %d camera slot %d -> 2 (no layer %d, lr main+%lx)", j + 4, s, slot, (unsigned long)(ctx->X[30] - mk8dx::Base())); }
+        else if (ok && fx8::layerLog < 8) { fx8::layerLog++; Logging.Log("[mk8dx-8p] env8: view %d camera slot %d -> %d (lr main+%lx)", j + 4, s, slot, (unsigned long)(ctx->X[30] - mk8dx::Base())); }
     }
 };
+/* ---- step 13 part A (docs/notes/step13_audio_listeners.md "Final plan" A): course environment-effect manager W = [fx+0x70],
+ * fx = [0x398898()]+0x268, for 8 views. W is created with capacity 4 (0x108304) and every per-view array (AreaCam, ViewManualEffect,
+ * state entry with the camera-under-water flag read by the audio) is sized by it; the views are the active Scene viewports counted in
+ * 0x108388. Capacity 8 with 5-8 locals (the game always uses its maximum), view count including the cells 5-8, camera and kart of the
+ * view taken from the cell. */
+namespace env8 {
+    static int capLog, viewLog, kartLog, frame;
+    static bool Wide() {                                  /* same condition as SceneInitRaceHook, from the settings (no order dependency) */
+        uint8_t* st = mk8dx::Fn<uint8_t* (*)()>(mk8dx::GetSettingsA)(); if (!st) return false;
+        int n = mk8dx::Fn<int (*)(uint8_t*)>(mk8dx::GetLocalPlayerCount)(st);
+        bool offline = !(st[0x24] & 0x10) && *(int32_t*)(st + 4) != 1;
+        return n > 4 && n <= 8 && offline;
+    }
+}
+HOOK_DEFINE_INLINE(EnvCap8Hook) {                         /* W1 0x108308 `mov x20,x0`: x0 = W, w1 = capacity 4 (0x108304), ctor 0x105b20 next */
+    static void Callback(exl::hook::InlineCtx* ctx) {
+        bool wide = env8::Wide();
+        if (wide) ctx->W[1] = 8;
+        if (env8::capLog < 16) {
+            env8::capLog++;
+            uint8_t* st = mk8dx::Fn<uint8_t* (*)()>(mk8dx::GetSettingsA)();
+            uint8_t* m = mk8dx::Fn<uint8_t* (*)()>(0x7e7404)();
+            Logging.Log("[mk8dx-8p] env8: W %p cap %d (wide %d, split %d, mode %d, course %d, heap allocatable 0x%lx)", (void*)ctx->X[0], (int)ctx->W[1],
+                        wide, view8::split, m ? *(int32_t*)(m + 8) : -1, st ? *(int32_t*)(st + 0x1a0) : -1, (unsigned long)m3d8::MaxAlloc(m3d8::CurHeap()));
+        }
+    }
+};
+HOOK_DEFINE_INLINE(EnvViewCount8Hook) {                   /* W2 0x1083f4 `ldr w8,[x20,#0xcc]`: end of the count of active Scene viewports in 0x108388,
+                                                             x19 = fx, x20 = scene, fx+0x1b0 = count (written). Cells 5-8 are views 4..7 */
+    static void Callback(exl::hook::InlineCtx* ctx) {
+        uint8_t* fx = (uint8_t*)ctx->X[19]; uint8_t* sc = (uint8_t*)ctx->X[20];
+        int n0 = *(int32_t*)(fx + 0x1b0), n = n0;
+        uint8_t* w = *(uint8_t**)(fx + 0x70);
+        auto* vp = reinterpret_cast<view8::Vp*>(sc + 0x38);
+        if (view8::split && w && (vp[1].active | 2) == 3) {   /* single-view modes (flyover, replay): the game's count */
+            int c = 0;
+            for (int i = 0; i < 4; i++) c += vp[i].active == 1;
+            for (int j = 0; j < view8::split - 4 && j < 4; j++) c += hud8::extraVp[j].active == 1;
+            if (c <= *(int32_t*)(w + 0xe8)) { n = c; *(int32_t*)(fx + 0x1b0) = n; }   /* never above the capacity of W */
+        }
+        if (w && env8::viewLog < 16) { env8::viewLog++; Logging.Log("[mk8dx-8p] env8: views %d -> %d (split %d, W %p cap %d, heap allocatable 0x%lx)", n0, n, view8::split, w,
+                                                               w ? *(int32_t*)(w + 0xe8) : -1, (unsigned long)m3d8::MaxAlloc(m3d8::CurHeap())); }
+    }
+};
+template <int RV> struct EnvViewKart8 {                   /* W7-W9 `cmn w8,#1` after w8 = Scene+0xb0[clamp4(v)], x0 = scene: the game then reads
+                                                             active (+0x40) and kart (+0x4c) of x0 + 0x38 + w8*0x18; view v >= 4 -> extraVp[v-4] */
+    static void Fix(exl::hook::InlineCtx* ctx, uint8_t* w) {
+        int v = (int32_t)ctx->W[RV];
+        if (w && view8::split && v == 0 && ++env8::frame % 300 == 0) {   /* W7 only (x19 = W): state entries every 300 frames */
+            int cnt = *(int32_t*)(w + 0xd8); uint8_t* e = *(uint8_t**)(w + 0xe0);
+            for (int i = 0; e && i < cnt && i < 8; i++)
+                Logging.Log("[mk8dx-8p] env8: e[%d] mask %x depth %.1f under %d", i, *(uint32_t*)(e + i * 0x14), *(float*)(e + i * 0x14 + 0xc), e[i * 0x14 + 0x10]);
+        }
+        if (!view8::split || v < 4 || v >= view8::split) return;
+        const view8::Vp* p = &hud8::extraVp[v - 4];
+        ctx->X[0] = (uintptr_t)p - 0x38; ctx->X[8] = 0;   /* full x8: the game uses it as a 64-bit index (csel/madd) */
+        if (env8::kartLog < 8) { env8::kartLog++; Logging.Log("[mk8dx-8p] env8: view %d kart %d active %d (lr main+%lx)", v, p->kart, p->active, (unsigned long)(ctx->X[30] - mk8dx::Base())); }
+    }
+};
+HOOK_DEFINE_INLINE(EnvViewKart8A) { static void Callback(exl::hook::InlineCtx* c) { EnvViewKart8<21>::Fix(c, (uint8_t*)c->X[19]); } };   /* W7 0x1072cc (0x107238, x19 = W) */
+HOOK_DEFINE_INLINE(EnvViewKart8B) { static void Callback(exl::hook::InlineCtx* c) { EnvViewKart8<19>::Fix(c, nullptr); } };              /* W8 0x107948 (0x10791c) */
+HOOK_DEFINE_INLINE(EnvViewKart8C) { static void Callback(exl::hook::InlineCtx* c) { EnvViewKart8<19>::Fix(c, nullptr); } };              /* W9 0x107a34 (0x107a08) */
 /* E4 (step9_effects_plan.md §2.9): 0x10f168..0x10f190 Lakitu effects: slot <= 3 -> group 0x16+slot and mask 1<<slot, otherwise
    group 0 and mask 0xffff (Lakitu 5-8 with effects in all cells). With the groups 0x1a..0x1d of E3b the same branch for slots 4..7. */
 HOOK_DEFINE_INLINE(LakituFx8Hook) {                       /* E4 0x10f184 `strb w9,[x10,#0xfa]` (w8 = mask, written at 0x10f190) */
@@ -5613,6 +5691,19 @@ extern "C" void exl_main(void* x0, void* x1) {
             ScreenLayer8Hook::InstallAtOffset(0x14f0b4); ScreenLayer8Hook::InstallAtOffset(0x14fcfc);
             Logging.Log("[mk8dx-8p] fx8: E3d/A1(5)/A2(2) installed");
         } else Logging.Log("[mk8dx-8p] fx8: unexpected words, on-screen effects 5-8 (E3d/A1/A2) NOT activated");
+    }
+    {   /* step 13 part A: environment-effect manager W for 8 views (W1-W9; W10 = ScreenFxFlagHook), all or nothing */
+        const uint32_t w[][2] = {{0x108304, 0x321e03e1}, {0x108308, 0xaa0003f4}, {0x1083f4, 0xb940ce88}, {0x106adc, 0x8b090d0b},
+                                 {0x1070b4, 0x8b29cd0b}, {0x1077f4, 0x8b29cd0b}, {0x107c38, 0x8b29cd0b}, {0x1072cc, 0x3100051f},
+                                 {0x107948, 0x3100051f}, {0x107a34, 0x3100051f}};
+        uintptr_t bad = 0; for (auto& x : w) if (!bad && *reinterpret_cast<uint32_t*>(base + x[0]) != x[1]) bad = x[0];
+        if (!bad) {
+            EnvCap8Hook::InstallAtOffset(0x108308); EnvViewCount8Hook::InstallAtOffset(0x1083f4);
+            ScreenLayer8Hook::InstallAtOffset(0x106adc); ScreenLayer8Hook::InstallAtOffset(0x1070b4);
+            ScreenLayer8Hook::InstallAtOffset(0x1077f4); ScreenLayer8Hook::InstallAtOffset(0x107c38);
+            EnvViewKart8A::InstallAtOffset(0x1072cc); EnvViewKart8B::InstallAtOffset(0x107948); EnvViewKart8C::InstallAtOffset(0x107a34);
+            Logging.Log("[mk8dx-8p] env8: hooks installed (9 sites)");
+        } else Logging.Log("[mk8dx-8p] env8: unexpected word at %lx, environment effects 5-8 NOT activated", (unsigned long)bad);
     }
     {   /* Blooper steps B/C (step9_blooper.md): all or nothing */
         const uint32_t w[][2] = {{0x29bd4, 0x52809900}, {0x27334, 0xa9437bfd}, {0x28790, 0xa9457bfd}, {0x28994, 0xd65f03c0},

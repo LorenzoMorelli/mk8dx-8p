@@ -30,6 +30,8 @@ Every hook site is checked against the expected instruction word before installi
 | HUD | `hud8`, `pal8`, `ibox` | 6P/8P race view layouts, 2D layers per cell, Lakitu and finish logo for cells 5–8, player colours for P5–P8, mirrored item box in columns 3–4 |
 | pause, results, GP | `pause8`, `hud8`, `pal8` | pause owned by any of 8 pads, 8 human rows in results and GP ranking |
 | gifts | `gift8` | unlock animation (Present page) with 8 gift parts |
+| race effects | `fx8`, `gesso8`, `env8` | kart and on-screen effects in cells 5–8 (view groups 0x1a..0x1d, cell 3D layers), Blooper ink, course environment effects (W) with capacity 8 (per-view water state, camera and kart of each cell) |
+| race audio | `aud8` | 8 audio listeners: engine capacity 8, listener manager and per-listener arrays extended to [8] (activation of listeners 4..7: step 13 part B) |
 | graphics device | `desc6d` | texture descriptors 8492 → 16640 (the dynamic ring was exhausted with 8 views) |
 
 ## exlaunch patches (`src/exlaunch_patch/*.patch`, applied by `scripts/build.sh` to the copy in `build/exlaunch/`)
