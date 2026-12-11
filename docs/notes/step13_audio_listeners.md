@@ -85,6 +85,10 @@ Listener[8] = AE+0x90..0xa90; tail 0x590..0x620 -> 0xa90..0xb20; AE size 0xb20.
 - 0x75d6c memset `mov w2,#0x500` 5280a002 -> `mov w2,#0xa00` 52814002.
 - 0x75fe4 (listener ctor, unrolled x4, only caller 0x75d80): trampoline `Orig(p); Orig(p+0x500);`.
 - 151 tail sites +0x500 (A3). All madd-based listener accesses stay unchanged.
+- 0xac118 `add x8,x8,#0x5c8` 91172108 -> `#0xac8` 912b2108: the K ctor stores the address of a tail curve-param block (AE+0x5c8)
+  into K+0x58, read by 0xa6ed4 / 0xa6f60 and passed as x2 to 0x76b38 (default when null: AE+0xaa0, a kTail site). Missed by the
+  A3 scan, which only listed ld/st immediates: found in Eden (null read in 0x76b38 at the first race load) [V]. A scan of the 45
+  `add #0x590..0x61f` in 0x70000..0xc0000 found no other AE site (other classes, rodata/string addresses, pools, X, K) [V].
 - Moving the array instead needs ~165 patches and hits ldp imm7 limits (0x77c00, 0xa7090): rejected.
 - Reset loop 0x76624 (called from 0x764c8 and 0x768f0): x25 = AE+x20, writes AE+0x1d0.. = listeners 1..3 for x20 = 0,0x140,0x280; `cmp x20,#0x3c0` at 0x76734 (f10f029f) -> #0x8c0 (f123029f) covers listeners 1..7 [V].
 
@@ -134,6 +138,7 @@ Open decision items: 0xf21e40 voice-limit column (n >= 5 -> runtime defaults) an
 | 9 | 12 SO sites | A5 | inline redirect | SO ext |
 | 10 | 0xaa078 / 0xaa2fc / 0xaa35c | b940f108 / b900f269 / b900f128 | b9706108 / b9306269 / b9306128 | M+0xf0 -> M+0x3060 |
 | 11 | 0xaa2cc | eb1602ff | inline fill M+0x3060..0x3080 = -1 | replaces stp at 0xaa2c8 |
+| 12 | 0xac118 | 91172108 | 912b2108 | K+0x58 = AE+0xac8 (tail curve params) |
 Log: `aud8: cap 8`, `aud8: AE 0x%p size 0xb20`, H and heap MaxAlloc; 4P race: identical sound, `AE+0x6c=4`.
 ### Step 2 - X/B extension
 See Part 2 (no interim guard).
@@ -391,6 +396,7 @@ exlaunch). HZ1/HZ2/HR1/HR2 store flags that no code reads
 | 0xaa078 | b940f108 |
 | 0xaa2fc | b900f269 |
 | 0xaa35c | b900f128 |
+| 0xac118 | 91172108 |
 | 0xa4ee8 | 321a13e0 |
 | 0xa4f40 | f900aa60 |
 | 0x9c320 | 5280b200 |
@@ -805,3 +811,20 @@ Open points to measure in Eden before step 3:
 - 0x108900 / 0x108938 water state per view falls back to view 0 for cells 5-8 (underwater filter of P1 for P5-P8) [H]: analyse;
 - the count passed to 0x7586c by its callers (`[K+0x28]+0x104`) for 5..8: log it.
 - the temporary TMPAUD log hooks are removed before implementation.
+
+# Step 1 verification: GDB watch targets
+X = value of `aud8: X=%p`, B = `aud8: B=%p`, AE = `aud8: AE=%p`, M = `R0: M=%p`. Use rwatch/awatch for a few seconds of racing
+(region/zone changes, items, an underwater part if the course has one) and once across a course load. Any PC not listed = missed site.
+| Range | Expected PCs (still touching the old storage) |
+|---|---|
+| X+0x68..0x77 (idle s32[4]) | ctor memset (bl at 0x8dc2c, PC inside memset), 0x8def0, 0x8def4; Orig of 0x8fcf8 every frame: 0x8fd08, 0x8fd10, 0x8fd48, 0x8fd4c, 0x8fd6c, 0x8fd88, 0x8fd8c, 0x8fdb0, 0x8fdcc, 0x8fdd0, 0x8fdf0, 0x8fe0c |
+| X+0xb8..0xc7 (pan f32[4]) | ctor memset, 0x8df38, 0x8df88; course load 0x8ed78, 0x8ed7c, 0x8eda8, 0x8edc8, 0x8ede8, 0x8ee00 |
+| X+0xe8..0x167 (old pools) | ctor memset; 0x8f170 (ldp, each point-source add at course load). Nothing per frame, nothing in the dtor |
+| X+0x1e8..0x217 (zone/prev/fade) | ctor memset, 0x8ded4, 0x8ded8, 0x8dedc, 0x8df24, 0x8df28, 0x8df2c, 0x8df50, 0x8df54, 0x8df58; Orig 0x8e3dc: 0x8e3e0, 0x8e3e4, 0x8e3e8, 0x8e3f4; Orig 0x8e404: 0x8e40c; course load 0x8ed70, 0x8ed74, 0x8ed80, 0x8ed84, 0x8edb0, 0x8edb4, 0x8edd0, 0x8edd4, 0x8edec, 0x8edf0, 0x8ee04, 0x8ee0c; per frame 0x92770..0x9278c (dead copy) |
+| X+0x304..0x353 (zone/filter state) | ctor memset (bl 0x8dca8) and 0x8dcac..0x8dcfc, 0x8df10..0x8df20, 0x8df3c..0x8df4c, 0x8df6c..0x8df7c, 0x8df8c..0x8df9c; Orig 0x8fcf8 every frame: 0x8fd1c..0x8fd2c, 0x8fd58..0x8fd68, 0x8fd9c..0x8fdac, 0x8fddc..0x8fdec |
+| X+0x460..0x47f (kart u64[4]) | ctor 0x8dd88, 0x8dd8c, 0x8dd90, 0x8dd94, 0x8df04, 0x8df34, 0x8df60, 0x8df84; Orig 0x8fcf8 reads 0x8fd14, 0x8fd54, 0x8fd94, 0x8fdd8 (null, the vt call is skipped). A write anywhere = missed writer (also flagged by the once-per-X log) |
+| X+0x4a0..0x4b7 (area s32[4], u8 flags) | ctor 0x8ddac, 0x8ddb0, 0x8ddb4, 0x8df00, 0x8df08, 0x8df0c, 0x8df30, 0x8df5c, 0x8df64, 0x8df68, 0x8df80; Orig 0x8e3dc: 0x8e3ec, 0x8e3f0, 0x8e3f8, 0x8e3fc |
+| point-source item +0x24..0x27 (one item of [X+0xd0]) | 0x8f104 and 0x93364 (`str xzr` clears) only; 0x933ac / 0x933b8 must touch +0x20..0x23 only while the count is 4 |
+| B+0x1cc..0x1fb | B ctor 0x7eae4, 0x7eaec, 0x7eaf8, 0x7eb00, 0x7eb08, 0x7eb0c; B reset 0x7fbb4..0x7fbe4. Nothing else |
+| AE+0x590..0x5a0, AE+0x5f0..0x610 (old AE tail, now listener 4 +0x0..0x10 / +0x60..0x80) | listener ctor 0x75fe4 (its Orig for p+0x500, PCs in 0x75fe4..0x762xx), AE ctor memset (0x75d6c), listener reset 0x758ec..0x75ae8 for i = 4 (returns at 0x7590c, i > 3) and the reset loop body 0x76624.. called by 0x76734 for listeners 1..7 (8->1->N transitions: menus, ceremony, replay). Per frame in 4P: nothing |
+| M+0xf0..0xff | M ctor 0xa8c00 (Orig in KartMgrCtorHook, if it initialises the range), 0xaa2c8 `stp x8,x8,[x19,#0xf0]` (dead fill). 0xaa078 / 0xaa2fc / 0xaa35c must not appear (re-based in 1a) |

@@ -4578,6 +4578,7 @@ HOOK_DEFINE_TRAMPOLINE(KartMgrCtorHook) {                /* 0xa8c00 M::M */
         Orig(m);
         memset(m + kart8::kA0, 0, 8 * sizeof(void*));
         memset(m + kart8::kE0, 0xff, 8 * sizeof(int32_t));
+        memset(m + 0x3060, 0xff, 8 * sizeof(int32_t));   /* step 13: listener -> kart id [8] (was M+0xf0 [4]), see audio8.hpp */
         Logging.Log("[mk8dx-8p] R0: M=%p created (0x3080 B)", m);
     }
 };
@@ -5232,6 +5233,8 @@ HOOK_DEFINE_INLINE(ExcDiagHook) {
     }
 };
 namespace exl::hook::nx64 { int TrampolinesUsed(); int TrampolinesMax(); }   /* src/exlaunch_patch/hook_impl-trampolines.patch */
+#include "audio8.hpp"
+
 extern "C" void exl_main(void* x0, void* x1) {
     exl::hook::Initialize();
     if (MK8DX_EXCDIAG) {
@@ -5487,6 +5490,8 @@ extern "C" void exl_main(void* x0, void* x1) {
             kart8::ok = true;
         } else Logging.Log("[mk8dx-8p] 6A: kart manager NOT extended (race with >4 locals crashes)");
     }
+    /* step 13: audio listeners for 5-8 players (audio8.hpp) */
+    aud8::Install(base, kart8::ok);
     /* step 6 C: extra views drawn in the 3D Sub0 job */
     if (*reinterpret_cast<uint32_t*>(base + 0x683ecc) == 0xd10283ff) LayerDrawJobHook::InstallAtOffset(0x683ecc);
     /* step 6b E1: segment ids by rank (GPU order) also for SubDraw */
