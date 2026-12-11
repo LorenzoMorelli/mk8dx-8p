@@ -343,7 +343,18 @@ quit dialog use the 8-slot cursor (graphic cursors 04..07 with the P5-P8 colours
 menu cursor with P5's colour after quitting. Verified in Eden 6P/7P/8P (quit -> No / Yes) and 4P regression.
 Steps 10-12 verified on a real Switch 1 (10 Dec 2026: 5P/6P docked and handheld, intro camera, pause of P5/P6 with quit -> No / Yes).
 Build options cleanup done (9 Dec): only MK8DX_LOG, MK8DX_EXCDIAG and MK8DX_MODELDIAG remain; options named in older notes no longer exist.
-Next: no open issue on GitHub. Candidates: 7-8 players on hardware (needs 8 controllers), open points below.
+**Step 13 (10-11 Dec 2026): audio of P5-P8, issue #3** (docs/notes/step13_audio_listeners.md, plan committed in cec0e39). Cause [V log]:
+4 audio listeners, locals 4..7 treated as CPU karts by the sound gates, pan from the 4P tables. Plan: 8 listeners in 3 steps.
+Step 1 (layout, still 4 listeners, no audible change) done in src/program/audio8.hpp: 1a (AE 8 listeners, engine capacity 8,
+sound-object extension, M+0xf0 -> M+0x3060, 8 words + 151 tail words + 16 hooks) and 1b (course sound manager X 0xb48, BGM manager B
+0x10e8, 114 words + 22 hooks); 365 / 655 trampolines. The BGM combine loop 0x84058 stays #4 in step 1 (to analyse before step 3).
+Verified in Eden (11 Dec) [V]: GDB watchpoints on the old fields during a 4P course load and race hit only expected PCs (old AE tail:
+0x766a0; M+0xf0: dead fill 0xaa2c8 every frame; X+0xe8 / X+0x460 / B+0x1cc: nothing in race); without the debugger 4P, another course
+and 6P with no unmapped access and no "OLD KART FIELDS" line. Two bugs found on the way: exlaunch's float inline-hook stub passed the
+q registers as ctx->X (fixed in src/exlaunch_patch/inline_asm-floatctx.patch, which also keeps the entrypoint's LR slot) and the missed
+AE tail site 0xac118 (pointer AE+0x5c8 stored in K+0x58, not an ld/st immediate). Listening test postponed (maintainer can't listen yet).
+Next: step 3 (activation): plan first (count N, clamps, pan/volume tables, open points: BGM flag 0x84058, water state 0x108900,
+0x7586c count, audio-thread load on hardware), then confirmation; listening test 1/4/6P; reply to issue #3 after the fix.
 
 **Release v0.3.0 (10 Dec 2026)**: tag on commit bb1b3a7, zip `mk8dx-8p-release-v0.3.0.zip` attached by the CI (same subsdk9 as the
 console-tested package b47d500), release notes written with `gh`. Contains steps 10-12 (P5-P8 frame rate, race start camera, pause cursor

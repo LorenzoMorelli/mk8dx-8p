@@ -62,10 +62,12 @@ EDEN_DIR=… scripts/deploy.sh && EDEN_DIR=… MK8D_GAME=… scripts/run-eden.sh
   connection) and the "sanitizer": `tools/debug/start.sh`, then `tools/debug/recloop.sh` logs pc/lr/registers/backtrace at every stop into
   `tools/debug/run/rec.log` and continues (`tools/debug/g.sh` sends single gdb commands; `fp.py`: `setbase`, `fpchain`). With the stub attached do not open
   Eden's settings. Do not put breakpoints on prologues with `str …,[sp,#-N]!`; after a manual interrupt `stepi` before `continue`.
-  Restore `use_gdbstub=false` at the end.
+  Restore `use_gdbstub=false` at the end. Eden's stub takes at most 4 hardware watchpoints in total and gets stuck (target halted,
+  interrupts ignored) after many stops: for watchpoints use gdb `commands` (silent, printf pc/lr, continue) instead of `recloop.sh`,
+  whose stepi after each stop is reported as a new stop and loops. A halt from an unmapped access is reported as plain SIGTRAP.
 - `Unmapped Device ReadBlock` (GPU side) also happens without the mod in Eden: it is not a mod bug.
 - **Inline hooks run BEFORE the hooked instruction**; the stub (`src/exlaunch_patch/inline_asm-nzcv.patch`) saves NZCV, which makes hooks between
-  `cmp` and `b.cond` safe. Every hook site is verified against its original word before installing. Trampoline pool: 655 entries
+  `cmp` and `b.cond` safe; `inline_asm-floatctx.patch` makes `InlineFloatCtx` callbacks see the real x registers (upstream bug). Every hook site is verified against its original word before installing. Trampoline pool: 655 entries
   (startup log prints the usage).
 - **Logging** (`src/program/loggers.hpp`) is serialised with a lock (newlib `snprintf` is not thread-safe); release builds compile it out.
 - **Crashes on hardware:** Atmosphère writes `/atmosphere/crash_reports/*.log`. With `MK8DX_EXCDIAG=1` the report registers hold the fault
