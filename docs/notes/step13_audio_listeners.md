@@ -1,6 +1,7 @@
 # Step 13 – audio listeners for 5-8 players (issue #3): analysis and patch plan
 
-Status: plan, not implemented (10 Dec 2026). Static analysis of main 4.0.1 by three Opus subagents plus Eden measurements with
+Status: step 1 implemented and verified in Eden (11 Dec 2026); final plan for the W step and step 3 in "Final plan" at the end.
+Plan written 10 Dec 2026. Static analysis of main 4.0.1 by three Opus subagents plus Eden measurements with
 temporary log hooks (MK8DX_LOG build, not committed). [V] = verified (address, word read from main.bin, or log), [H] = hypothesis.
 Instruction mnemonics are omitted from the appendices on purpose (addresses, original and new words only).
 
@@ -36,19 +37,32 @@ Instruction mnemonics are omitted from the appendices on purpose (addresses, ori
 - Incomplete last row (5P, 7P): **strict column of the cell** for the 3D offset (the 3P rule centres one lone player; with 5P/7P the
   bottom row holds 2/3 players in real columns).
 
+## Maintainer decisions (11 Dec 2026)
+Rule: follow the original as closely as possible; where the game has no 5..8 values, extend the rule of its 4P tables.
+- **Pan pair of owned voices +0xe4/+0xe8** (read at 0xbb878..0xbb89c, see "Final plan"): the 4P rule of the game: top row = centre
+  of the column (as +0xf4), bottom row = column centre / 3 (4P: P3 -0.25, P4 +0.25 vs +0xf4 -0.75/+0.75); +0xe8 = +0xf8.
+- **Width +0xf8 (and +0xe8) = 0.5 for 5..8**, the value the game uses in every mode (2P, 3P, 4P). This replaces the earlier
+  [H rule] "column spacing / 3" (0.25 / 0.1667).
+- **W (environment effects, water) gets capacity 8** (the game always creates the maximum, 4, also in 1P/2P), and the W step is
+  implemented before the step 3 activation.
+
 ## Pan / volume tables (cells from proto::Cell: cols 3 for 5-6, 4 for 7-8; cell i = local i, column i % cols)
 Own pan +0xec (0x758ec, also 0x7586c): column-major order spread evenly. The game's tables [V]: 2P ±0.5, 3P {-0.5, +0.5, 0}
 (order P1,P3,P2 over -0.5..+0.5), 4P {-0.75, +0.25, -0.25, +0.75} (order P1,P3,P2,P4 over -0.75..+0.75). The column-major order is
 the game's; the range ±0.75 for 5..8 (the 4P range) is a design choice, not derivable from the game.
-3D offset +0xf4: centre of the cell's column; width +0xf8 keeps the 2P/4P ratio width = column spacing / 3 (2 columns: 1.5 / 3 = 0.5)
-[H rule]: 3 columns 0.25, 4 columns 0.1667.
+3D offset +0xf4 (voices without an owner SO): centre of the cell's column, -0.75 + 1.5*(i%cols)/(cols-1).
+Owned-voice offset +0xe4: +0xf4 in the top row, +0xf4 / 3 in the bottom row (row = i / cols), as the game's 4P table 0xf20ba0.
+Width +0xf8 = +0xe8 = 0.5 (game value in every mode). Volume +0xf0: maintainer decision above.
 
-| n | own pan P1..Pn | 3D offset P1..Pn | width | volume |
-|---|---|---|---|---|
-| 5 | -0.75, 0, 0.75, -0.375, 0.375 | -0.75, 0, 0.75, -0.75, 0 | 0.25 | 0.75 |
-| 6 | -0.75, -0.15, 0.45, -0.45, 0.15, 0.75 | -0.75, 0, 0.75, -0.75, 0, 0.75 | 0.25 | 0.70 |
-| 7 | -0.75, -0.25, 0.25, 0.75, -0.5, 0, 0.5 | -0.75, -0.25, 0.25, 0.75, -0.75, -0.25, 0.25 | 0.1667 | 0.65 |
-| 8 | -0.75, -0.321, 0.107, 0.536, -0.536, -0.107, 0.321, 0.75 | -0.75, -0.25, 0.25, 0.75 (both rows) | 0.1667 | 0.60 |
+| n | own pan +0xec P1..Pn | 3D offset +0xf4 P1..Pn | owned-voice offset +0xe4 P1..Pn | width +0xf8 / +0xe8 | volume +0xf0 |
+|---|---|---|---|---|---|
+| 5 | -0.75, 0, 0.75, -0.375, 0.375 | -0.75, 0, 0.75, -0.75, 0 | -0.75, 0, 0.75, -0.25, 0 | 0.5 | 0.75 |
+| 6 | -0.75, -0.15, 0.45, -0.45, 0.15, 0.75 | -0.75, 0, 0.75, -0.75, 0, 0.75 | -0.75, 0, 0.75, -0.25, 0, 0.25 | 0.5 | 0.70 |
+| 7 | -0.75, -0.25, 0.25, 0.75, -0.5, 0, 0.5 | -0.75, -0.25, 0.25, 0.75, -0.75, -0.25, 0.25 | -0.75, -0.25, 0.25, 0.75, -0.25, -0.0833, 0.0833 | 0.5 | 0.65 |
+| 8 | -0.75, -0.321, 0.107, 0.536, -0.536, -0.107, 0.321, 0.75 | -0.75, -0.25, 0.25, 0.75 (both rows) | -0.75, -0.25, 0.25, 0.75, -0.25, -0.0833, 0.0833, 0.25 | 0.5 | 0.60 |
+
+Rule check against the game [V]: own pan, +0xf4 and +0xe4 give the 4P tables exactly; 3P differs on purpose (the game spans ±0.5
+and centres P3; 5P/7P use the strict column).
 
 Own pan order (column-major): 5P P1,P4,P2,P5,P3; 6P P1,P4,P2,P5,P3,P6; 7P P1,P5,P2,P6,P3,P7,P4; 8P P1,P5,P2,P6,P3,P7,P4,P8.
 
@@ -120,7 +134,7 @@ Listener[8] = AE+0x90..0xa90; tail 0x590..0x620 -> 0xa90..0xb20; AE size 0xb20.
 - Kart -> listener 0x76bf0 (f81e0ff3, only caller 0xaa328): trampoline; if Orig == -1 && split, first extraVp[j] with (active|2)==3 && kart == arg -> 4+j.
 
 ## 4. Pan / volume for 5..8
-See "Pan / volume tables" above. Implementation: trampoline 0x758ec (6dbc23e9) and 0x7586c (1e2703e0): n in 5..8 -> table values, else Orig.
+Superseded by "Final plan" (11 Dec 2026). See "Pan / volume tables" above. Implementation: trampoline 0x758ec (6dbc23e9) and 0x7586c (1e2703e0): n in 5..8 -> table values, else Orig.
 Open decision items: 0xf21e40 voice-limit column (n >= 5 -> runtime defaults) and 0xa9fe4 M+0x110 (n 5..8 -> 3 like 1P; proposal 5 like 4P [H]).
 
 ## 5. Ordered patch table
@@ -143,6 +157,7 @@ Log: `aud8: cap 8`, `aud8: AE 0x%p size 0xb20`, H and heap MaxAlloc; 4P race: id
 ### Step 2 - X/B extension
 See Part 2 (no interim guard).
 ### Step 3 - activation
+Superseded by "Final plan" part B (11 Dec 2026); kept as the first outline.
 | # | Address | Orig | New / hook | Purpose |
 |---|---|---|---|---|
 | 1 | 0x88570 | 97ffb8e0 | inline: W1 = raceMgr+0x178 if 5..8 | listener count N |
@@ -787,7 +802,7 @@ main.bin / llvm-mc [V]; independent AE-register scan found no tail access outsid
 Corrections applied to the plan:
 - **R1 (0x7590c `cmp w20,#3; b.hi`, 71000e9f -> 71001e9f)** [V]: 0x758ec skips the whole listener reset for i > 3 (including the
   unlink of the old kart, K+0x1641 / listener+0x50). Patch the bound; the pan trampoline calls Orig first, then writes the 5..8 values.
-- **R2 (+0xe4/+0xe8)**: 0x758ec also writes a second pan pair; its only reader 0x777f8 selects it when w6 bit 0 is clear, and the
+- **R2 (+0xe4/+0xe8)** (superseded 11 Dec: the pair IS read, see "Final plan" §B.1): 0x758ec also writes a second pan pair; its only reader 0x777f8 selects it when w6 bit 0 is clear, and the
   only caller 0x77d1c passes w6 = 1 (0x77d0c `orr w6,wzr,#1`) [V], so the pair is never read. The trampoline writes
   +0xe4/+0xe8 = +0xf4/+0xf8 for 5..8 so the listener stays consistent.
 - **R3 (0x7723c)**: stays #4 (x25 indexes the director [4] pointer arrays and 0xd0 entries; raising it would read out of range
@@ -828,3 +843,159 @@ X = value of `aud8: X=%p`, B = `aud8: B=%p`, AE = `aud8: AE=%p`, M = `R0: M=%p`.
 | B+0x1cc..0x1fb | B ctor 0x7eae4, 0x7eaec, 0x7eaf8, 0x7eb00, 0x7eb08, 0x7eb0c; B reset 0x7fbb4..0x7fbe4. Nothing else |
 | AE+0x590..0x5a0, AE+0x5f0..0x610 (old AE tail, now listener 4 +0x0..0x10 / +0x60..0x80) | listener ctor 0x75fe4 (its Orig for p+0x500, PCs in 0x75fe4..0x762xx), AE ctor memset (0x75d6c), listener reset 0x758ec..0x75ae8 for i = 4 (returns at 0x7590c, i > 3) and the reset loop body 0x76624.. called by 0x76734 for listeners 1..7 (8->1->N transitions: menus, ceremony, replay). Per frame in 4P: nothing |
 | M+0xf0..0xff | M ctor 0xa8c00 (Orig in KartMgrCtorHook, if it initialises the range), 0xaa2c8 `stp x8,x8,[x19,#0xf0]` (dead fill). 0xaa078 / 0xaa2fc / 0xaa35c must not appear (re-based in 1a) |
+
+# Final plan (11 Dec 2026): W for 8 views, then step 3 activation
+Two Opus plans (static analysis of a runtime dump of main with step 1 installed) and an independent Opus review of each; every
+original word below was re-read from the dump by the review [V]. Order of work and commits: (A) W for 8 views, own commit and Eden
+test; (B) step 3 activation, own commit and Eden test. Startup: 365 / 655 trampolines today, about 374 after A and 383 after B.
+
+## A. W: course environment-effect manager for 8 views
+### A.1 What W is [V unless marked]
+- fx = `[0x398898()]+0x268`, W = `[fx+0x70]`, 0x168 B, created in 0x108234 (alloc 0x1082fc, ctor `0x105b20(W, cap)`, single
+  caller) with `cap = 4` (0x108304, the only literal 4 of W). Created only when `[0x7e7404()+8]` is 4 or 7 (race modes [H]).
+- Shared: W+0x8 "AreaEnv_<course>" effect object (draw group 0, all views) and 16 area handles bound to it.
+- Per view v < cap, every array sized by cap (W+0xe8) and every access `csel` to element 0 when v >= count:
+  W+0x18[v] "AreaCam_<course>" and W+0x28[v] "ViewManualEffect" effect objects, draw group 0x16+v, with handles at W+0xb8[v] /
+  W+0xc8[v]; W+0xe0[v] state entry (stride 0x14): area mask, area cache, countdown, +0xc camera water depth, +0x10 camera under water
+  (water query at the camera of `layerSystem[v+2]`), +0x11 kart flag, +0x12 reset request.
+- Readers outside W: audio 0x93c8c (0x108900 under water / 0x108938 depth, listener index = view index, underwater filter of
+  listener l), the kart screen object 0x14ed00 (0x108968), 0xcec5c (0x1088c8 reset). No inline access to `[fx+0x70]` elsewhere
+  (review scan of every `ldr xN,[x?,#0x268]`).
+- Per frame: 0x106910(W, n) with n = fx+0x1b0 (loops v < n: 0x106a14 area lookup, 0x106d60, 0x106f4c, 0x107238 -> 0x1077b0 water,
+  0x10791c / 0x107a08 kart screen object), and the delegate 0x107af0 (loop v < cap: ViewManualEffect handles at the view camera).
+- n = fx+0x1b0 is computed only in 0x108388: number of active Scene viewports. Callers: 0x108324 (race start), 0x1088c8 (camera
+  controller reset), 0x3d779c (race reset / views-changed notifier).
+- Today with 5..8 locals cells 5-8 get only the shared AreaEnv particles; view-local effects (water entry/exit in front of the
+  camera, AreaCam) are missing, and listeners 4..7 would read P1's underwater state. [H] in 5P/7P n may be 5 (Scene vp[4] = empty
+  cell active), which would make view 4 alias P1's entry with the camera of slot 6; the first log settles it.
+- Render side needs nothing new: groups 0x1a..0x1d (views 4..7) are already added "own view only" by E3b (FxViewGroups8Hook).
+
+### A.2 Patches
+Gate `env8::Wide()`: 5..8 local players and offline, read from settings like SceneInitRaceHook (independent of call order).
+All 9 inline words checked before installing, all or nothing (`w8: unexpected word at %x`). InlineCtx is enough at every site [V].
+
+| # | Site | Orig | Hook | Registers (hook runs before the instruction) | Action |
+|---|---|---|---|---|---|
+| W1 | 0x108308 | aa0003f4 | inline EnvCap8Hook | x0 = W (allocated), w1 = 4 (set at 0x108304), ctor call next | `if (Wide()) W[1] = 8` |
+| W2 | 0x1083f4 | b940ce88 | inline EnvViewCount8Hook | x19 = fx, x20 = scene; fx+0x1b0 already written | if split && Scene vp[1] active (`(active\|2)==3`): n' = active vp[0..3] + active extraVp[j < split-4]; write fx+0x1b0 = n' only if W = [fx+0x70] != 0 and n' <= [W+0xe8] (M3), else leave the game's value |
+| W3 | 0x106adc | 8b090d0b | inline ScreenLayer8Hook | w9 = v+2 | camera of view v: area lookup |
+| W4 | 0x1070b4 | 8b29cd0b | inline ScreenLayer8Hook | w9 = v+2 | camera: course-specific emitter |
+| W5 | 0x1077f4 | 8b29cd0b | inline ScreenLayer8Hook | w9 = v+2 | camera: water query |
+| W6 | 0x107c38 | 8b29cd0b | inline ScreenLayer8Hook | w9 = v+2 | camera: ViewManualEffect handles |
+| W7 | 0x1072cc | 3100051f | inline EnvViewKart8<21> | w21 = v, x0 = scene (dead later), w8 = Scene+0xb0[clamp4 v] | split && 4 <= v < split: X0 = &extraVp[v-4] - 0x38, W8 = 0 (game reads active +0x40, kart +0x4c) |
+| W8 | 0x107948 | 3100051f | inline EnvViewKart8<19> | w19 = v | same (screen object 0x14f9fc) |
+| W9 | 0x107a34 | 3100051f | inline EnvViewKart8<19> | w19 = v | same (screen object 0x14fa04) |
+| W10 | 0x1088c8 | existing ScreenFxFlagHook | trampoline | x0 = fx, w1 = vp | `W = [fx+0x70]; if (W && vp >= [W+0xd8]) recount (0x108388); else Orig` (Orig's own `vp < n` stops controllers 6/7 in 6P) |
+
+ScreenLayer8Hook hardening (M1, also hardens A2 and the Gesso sites): remap w9 6..9 -> 14..17 only if `proto::ls`, `proto::layer[j]`
+are non-null and `[[proto::ls+0x48]][14+j] == proto::layer[j]`; otherwise `W[9] = 2` (a 3D layer that always exists: one frame
+with a wrong camera, never the 2D layer at slot 6..9, which fails the Layer3D check and reads address 0x68). Log the first fallback.
+
+### A.3 Why 1-4P is unchanged
+W1 keeps cap 4 unless Wide(); W2-W9 need `view8::split` and v >= 4, and the W2 clamp n <= cap keeps every v < 4 when cap is 4 (stale
+split included); W3-W6 only change w9 in 6..9, impossible with v <= 3; W10 is identical for vp < 4 and with cap 4.
+
+### A.4 Edge cases
+- 5P/7P: n = split, the empty cell gets its own entry and objects with its 3D Sub camera and kart 0, exactly as the spectator vp of
+  vanilla 3P (slot 3 -> kart 0) [V 0x7e78ec]. Accepted vanilla behaviour: on courses 0x25/0x78 the empty cell's 0x14fa04 call acts
+  on P1's on-screen object, as in vanilla 3P.
+- Intro flyover, replay, single-view modes: Scene vp[1] not active -> W2 keeps the game's count; cap-8 objects stay idle.
+- n shrinking (restart while vp[1] inactive): emitters of views 4..7 are neither updated nor killed, as in vanilla when n drops.
+- Order (M2) [H]: W2 needs `view8::split` and extraVp when 0x108324 runs. If the log shows 0x108324 before SceneInitRace, stop and
+  re-plan (no workaround).
+- Memory (M4): about 3 KiB per extra view (2 effect objects 0x278 B, 20 handles 0x48 B, arrays) plus unknown internal allocations,
+  from the race scene heap; the game does not null-check these allocations. Measure.
+- Cost per frame and extra view: one water query, one area scan, up to 4 handle updates.
+
+### A.5 Logs (MK8DX_LOG=1)
+1. `w8: hooks installed (9 sites)` / `w8: unexpected word at %x`.
+2. W1: `w8: W cap %d (wide %d, split %d, mode %d, course %d, heap free %zu -> %zu)` (free size of the current heap before the ctor
+   and at the first frame).
+3. W2: `w8: views %d -> %d (split %d, cap %d)` with the game's value first (settles n = 4 or 5 in 5P/7P and the order vs the
+   SceneInitRace line).
+4. First 8 remaps / fallbacks per race: `w8: view %d camera slot %d -> %d (site %x)`; first 8 kart mappings `w8: view %d kart %d`.
+5. Every 300 frames in split, for v < n: `w8: e[%d] mask %x depth %.1f under %d`.
+6. W10: first 8 calls with vp >= 4: `w8: reset view %d (count %d)`.
+
+### A.6 Eden test (maintainer drives, "fatto")
+1. Startup log: step 1a/1b lines, `w8: hooks installed`, trampolines about 374 / 655, 0 unmapped.
+2. 1P and 4P race: `W cap 4`, no `w8: view` lines.
+3. 8P race on a course with underwater parts: P5 dives while P1 stays above -> `e[4] under 1`, `e[0] under 0`, then the reverse;
+   screenshot of the water entry effect in cell 5 vs cell 1 (and Switch 2 reference if available). GDB sanitizer run (no unmapped).
+4. 5P and 7P on the same course: `e[0]` follows only P1; empty cell has its own entry.
+5. Results, replay, menu, then a 6P race: no crash, cap/views lines as expected.
+
+## B. Step 3: activation of 8 listeners
+### B.1 Corrections from the review [V]
+- The +0xe4/+0xe8 pair is read: 0xbb878..0xbb89c in the per-voice update 0xbb3e8 (only when AE+0x6c >= 2) picks
+  listener+0xe4/+0xe8 when the voice has an owner SO (`[voice+0xd8] != 0`), else +0xf4/+0xf8; pan = offset + width * p, clamped to
+  [-1, 1]. 0x777f8 (single caller, constant w6 = 1) always takes +0xf4/+0xf8. Values: maintainer decision of 11 Dec (table above).
+- 0xbb3e8 walks the active-window list, so the raised clamp 0xbb74c does not change 4P (windows 0..3 only).
+- 0x76bf0 scans Scene vp 0..3 (not AE); its caller 0xaa328 runs every frame.
+
+### B.2 Word patches (83, all orig words [V])
+- Clamps `cmp #4 -> #8` (new = orig + 0x1000), 58: AE 9 (0x76798, 0x76998, 0x76bd8, 0x76f20, 0x77ab8, 0x77be4, 0xbb74c, 0xbbb94,
+  0xbc14c), SO 15, M 2 (0xaa06c, 0xaa350), X 21, B 11: the site lists of appendix A4 / Part 2 A1-A3 plus the three new AE sites.
+- A1: the 21 madd of 0x76dfc, Rn x25 -> x24 (word - 0x20); x25 stays clamped for the director (0x771bc, 0x771d4, 0x77294, 0x772a0).
+- Bounds: 0x7590c 71000e9f -> 71001e9f (R1), 0x77d6c 71000c3f -> 71001c3f (R4), 0x84284 71000d1f -> 71001d1f (B loop over M+0x10c
+  listener karts), 0x84058 f100115f -> f100215f (BGM zone combine over 8 entries; needed when the main listener is 4..7; 4P unchanged
+  if B+0x230 == 0 [H, GDB watch]).
+- Not raised [V]: 0x7723c (R3), director 0xc8d64..0xce3c4, the af/b2/b4/acb24 clamps (constant indices from the stack),
+  0xaa9e4 / 0xac374 (already #8).
+- Left as the game does (no patch): voice-limit table 0x78c90 takes its column 4 for n >= 5 (every row >= the 4P column), and
+  M+0x110 = 3 for n 5..8 has no effect (its only reader 0xaa3b8 is dominated by M+0x10c = N) [V].
+
+### B.3 Hooks (9)
+Install gate: aud8::ok && aud8::ok1b && kart8::ok, all words, hook sites and neighbour words checked first (all or nothing).
+| # | Site | Orig | Type | Action |
+|---|---|---|---|---|
+| H1 | 0x88570 | 97ffb8e0 | inline | X0 = AE, W1 = count: if W1 == 4 && split && rlm::sceneType == 3 && r = raceMgr+0x178 in 5..8 && r == nLocal: W1 = r (null raceMgr -> r = -1) |
+| H2 | 0x772c0 | 34000088 | inline float | i = X24: split && 4 <= i < 8: X27 = i-4, `[X29-0xd0]` = extraVp - 0x38 (Scene vp i -> extraVp[i-4]) |
+| H3 | 0x772a4 | f9400008 | inline float | split && proto::active && 4 <= i < 8 && proj[i-4] with the vtable of X0: X0 = proj[i-4] (fovy of the cell) |
+| H4 | 0xc97e8 | 93407c2b | trampoline | (dir, i, mtx, pos, at, f): split && proto::active && 4 <= i < nLocal && cam[i-4] valid: listener pose from the cell camera (eye, eye + (c-eye)*f, view rows with -(R·p)); each output may be null; else Orig |
+| H5 | 0x76bf0 | f81e0ff3 | trampoline | r = Orig; if r < 0 && split: first j < nLocal-4 with (extraVp[j].active\|2)==3 && kart match -> 4+j |
+| H6 | 0x76cd4 | f81d0ff5 | trampoline | l = H5 rule; split && 4 <= l < AE+0x6c: ae[0x1cb + l*0x140] = 1, 0x7400c(ae + 0xf0 + l*0x140, v, 0.0); else Orig |
+| H7 | 0x758ec | 6dbc23e9 | trampoline | Orig; if n in 5..8 && 0 <= i < n: write +0xec, +0xf0, +0xf4, +0xe4, +0xf8 = +0xe8 = 0.5 from the table above |
+| H8 | 0x7586c | 1e2703e0 | trampoline | if n in 5..8 && 0 <= i < n: sys = 0x875fc(), null-check sys and [sys+0x2d8], AE = 0x88580(sys), if AE && AE+0x6c == n -> own pan[n][i]; every other case Orig. AE is computed only after the n/i test (0x7586c is also called from menus, 0xe1da8) |
+| H9 | 0xa7090 | 2d521123 | inline float | 4 <= i = X20 <= 7: e = Ext(SO = X19); X8 = e ? e + 0x40 + (i-4)*0xc - 0x9c : X19 (SO+0x9c entries 4..7 into the extension spare) |
+Neighbour words: 0x8856c 321e03e1, 0x76e28 910403fd, 0x770ec f9001bf3, 0x772b8 f100171f, 0x772bc 9a9f331b, 0x772a0 f8797900,
+0xc97ec 7100103f, 0x77598 94014894, 0xa7088 9b152509, 0xa708c 9b164d08, 0x75870 71000c1f.
+
+### B.4 Why 1-4P is unchanged
+Indexes >= 4 exist only with count >= 5, which only H1 produces (race scene, split, r == nLocal). Clamps: indexes < 4 give the same
+result. A1: x24 == x25 for i < 4. Bounds: i <= 3 and M+0x10c <= 4; 0x84058: entries 4..7 hold zone -1 or 0 and do not contribute.
+H2-H6 and H9 need split and i >= 4; H7/H8 return Orig for n <= 4. No memory added (all [8] storage exists since step 1).
+
+### B.5 Edge cases
+- 5P/7P empty cell: no listener (N = nLocal), as the 4th cell of vanilla 3P; H5/H6 loop j < nLocal-4 only.
+- CPU karts never get a listener. Count going down (results, ceremony, replay, menu): 0x76624 resets listeners 1..7, M+0x3060 refilled
+  by the step-1 hook; X/B entries >= N keep stale values as vanilla 4 -> 1 does.
+- Replay: only listener 0 follows (0x772e0). Menus: H1 needs sceneType 3; H5 result rejected by the caller when >= AE+0x6c.
+- Order [H]: H1 needs split of the current race; if 0x884ec ran first, r != nLocal keeps 4 (fails safe). Check in the log.
+- cfg+0xbc stays 4 (same source value as the listener capacity, meaning unknown) [H]: check that engine Window4..7 produce output.
+- Water: after part A, 0x93cc4 / 0x93ce0 read the listener's own W entry for l 4..7 without changes.
+
+### B.6 Logs (MK8DX_LOG=1)
+1. `aud8: step 3 installed (83 words, 9 hooks)` / `aud8: step 3 NOT installed (unexpected word at %x)`.
+2. H1, every call: `aud8: listener count %d -> %d (split %d nLocal %d race+0x178 %d scene %d)`.
+3. H7, once per (n, i): `aud8: L%d n=%d pan %.3f vol %.2f off %.3f off2 %.3f width %.2f`.
+4. H8: first 8 calls while split is set, whatever n is: `aud8: 2D pan i=%d n=%d -> %.3f (lr main+%lx)` (settles
+   [K+0x28]+0x104 == nLocal).
+5. H5/H6, first hit per listener: `aud8: kart %d -> listener %d (extraVp %d)`; H4 first 3 calls per i >= 4; H9 first hit.
+6. Frame 600 of each X: AE+0x6c, X+0x498, M+0x10c, B+0x210, engine active-window count; for i < N: listener kart, K+0x1628, K+0x1641,
+   K+0x162c, kartOf[i], listener-kart distance.
+
+### B.7 Eden test (maintainer drives, "fatto"; at most 4 hardware watchpoints, use gdb `commands`)
+1. Startup: step 1a/1b/3 and w8 lines, trampolines about 383 / 655.
+2. 1P race: no H1 line. 4P race: `4 -> 4`, frame-600 counts 4; watch B+0x230 (no hit) and listener 4 +0x50 (no hit).
+3. 5P race: `4 -> 5`, L0..L4 lines = 5P row; L4 linked to kartOf[4], small listener-kart distance; 0xc97ec never reached with
+   w1 >= 4 while proto is active.
+4. 8P race: `4 -> 8`, 8P row, all listeners linked, 8 active windows; sanitizer run (no unmapped).
+5. Results, replay, menu, then 6P and 1P races: `-> 1` / `-> 6`, no stale links, no crash. Restore use_gdbstub=false.
+6. Listening test (maintainer, later): P5-P8 slipstream, slash wind, voices, coins audible in their cells far from P1-P4; 2D voices
+   panned to their column; 4P identical to the release. Hardware: audio-thread load with 8 windows (Switch 1, 6 Joy-Cons).
+
+### B.8 Still [HYPOTHESIS]
+B+0x230 never written after the ctor; [K+0x28] == G and K+0x162c = local index; proto cam/proj classes equal the director's
+(vtable checks keep it safe); 0x884ec after SceneInitRace; W race modes and n in 5P/7P today; record+0x14 zone flag meaning;
+no reader of SO+0x9c; reader of +0xf0 not located (values 0.9/0.85/0.8 support "volume"); voice-limit column 4 acceptable on hardware.
