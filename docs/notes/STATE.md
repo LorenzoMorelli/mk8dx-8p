@@ -353,8 +353,11 @@ Verified in Eden (11 Dec) [V]: GDB watchpoints on the old fields during a 4P cou
 and 6P with no unmapped access and no "OLD KART FIELDS" line. Two bugs found on the way: exlaunch's float inline-hook stub passed the
 q registers as ctx->X (fixed in src/exlaunch_patch/inline_asm-floatctx.patch, which also keeps the entrypoint's LR slot) and the missed
 AE tail site 0xac118 (pointer AE+0x5c8 stored in K+0x58, not an ld/st immediate). Listening test postponed (maintainer can't listen yet).
-Next: step 3 (activation): plan first (count N, clamps, pan/volume tables, open points: BGM flag 0x84058, water state 0x108900,
-0x7586c count, audio-thread load on hardware), then confirmation; listening test 1/4/6P; reply to issue #3 after the fix.
+W step (env8, b0e7690): course environment effects object W with capacity 8, views 4..7 remapped to their camera slots; verified in
+Eden 8P/4P (water effects in all cells). Step 3 (audio8 Install3, 83 words + 9 hooks): 8 listeners with the pan/volume table of the
+note, each linked to its own local kart; verified in Eden 8P (full race), 5P, 4P, 1P, 0 unmapped (note B.9). 2D pan hook 0x7586c not
+exercised yet.
+Next: listening test by the maintainer (1/4/5/8P), then audio-thread load on hardware; reply to issue #3 after the fix; ask before tagging.
 
 **Release v0.3.0 (10 Dec 2026)**: tag on commit bb1b3a7, zip `mk8dx-8p-release-v0.3.0.zip` attached by the CI (same subsdk9 as the
 console-tested package b47d500), release notes written with `gh`. Contains steps 10-12 (P5-P8 frame rate, race start camera, pause cursor

@@ -1,6 +1,7 @@
 # Step 13 – audio listeners for 5-8 players (issue #3): analysis and patch plan
 
-Status: step 1 implemented and verified in Eden (11 Dec 2026); final plan for the W step and step 3 in "Final plan" at the end.
+Status: step 1, the W step (env8) and step 3 (8 listeners) implemented and verified in Eden (11 Dec 2026, B.9); listening test
+by the maintainer and hardware load test still open.
 Plan written 10 Dec 2026. Static analysis of main 4.0.1 by three Opus subagents plus Eden measurements with
 temporary log hooks (MK8DX_LOG build, not committed). [V] = verified (address, word read from main.bin, or log), [H] = hypothesis.
 Instruction mnemonics are omitted from the appendices on purpose (addresses, original and new words only).
@@ -989,10 +990,9 @@ H2-H6 and H9 need split and i >= 4; H7/H8 return Orig for n <= 4. No memory adde
 1. `aud8: step 3 installed (83 words, 9 hooks)` / `aud8: step 3 NOT installed (unexpected word at %x)`.
 2. H1, every call: `aud8: listener count %d -> %d (split %d nLocal %d race+0x178 %d scene %d)`.
 3. H7, once per (n, i): `aud8: L%d n=%d pan %.3f vol %.2f off %.3f off2 %.3f width %.2f`.
-4. H8: first 8 calls while split is set, whatever n is: `aud8: 2D pan i=%d n=%d -> %.3f (lr main+%lx)` (settles
-   [K+0x28]+0x104 == nLocal).
+4. H8: first 8 calls while split is set, whatever n is: `aud8: 2D pan i=%d n=%d -> %.3f` (" (game)" when Orig answered).
 5. H5/H6, first hit per listener: `aud8: kart %d -> listener %d (extraVp %d)`; H4 first 3 calls per i >= 4; H9 first hit.
-6. Frame 600 of each X: AE+0x6c, X+0x498, M+0x10c, B+0x210, engine active-window count; for i < N: listener kart, K+0x1628, K+0x1641,
+6. Frame 600 of each X, then every 3600 frames (implemented: AE+0x6c, split, nLocal, B+0x230, B+0x210 and per listener the fields below): AE+0x6c, X+0x498, M+0x10c, B+0x210, engine active-window count; for i < N: listener kart, K+0x1628, K+0x1641,
    K+0x162c, kartOf[i], listener-kart distance.
 
 ### B.7 Eden test (maintainer drives, "fatto"; at most 4 hardware watchpoints, use gdb `commands`)
@@ -1009,3 +1009,18 @@ H2-H6 and H9 need split and i >= 4; H7/H8 return Orig for n <= 4. No memory adde
 B+0x230 never written after the ctor; [K+0x28] == G and K+0x162c = local index; proto cam/proj classes equal the director's
 (vtable checks keep it safe); 0x884ec after SceneInitRace; W race modes and n in 5P/7P today; record+0x14 zone flag meaning;
 no reader of SO+0x9c; reader of +0xf0 not located (values 0.9/0.85/0.8 support "volume"); voice-limit column 4 acceptable on hardware.
+
+### B.9 Result (Eden, 11 Dec 2026, driven with a virtual keyboard; no GDB run)
+[V log] Startup: `aud8: step 3 installed (83 words, 9 hooks)`, env8 9 sites, trampolines 383 / 655, Iris Xe. 0 `Unmapped` lines in
+every run below.
+- 8P, Dolphin Shoals, full race to the results and the next-course screen, then abandon: `listener count 4 -> 8 (split 8 nLocal 8
+  race+0x178 8 scene 3)`; L0..L7 lines equal to the 8P row of the pan table (own pan -0.750 .. 0.750 step 0.429 column-major,
+  +0xf4 by column, +0xe4 bottom row /3, width 0.5, volume 0.60); `kart 4..7 -> listener 4..7 (extraVp 0..3)`; `L4..L7 pose from cell
+  cam` with the eyes of the four bottom cells; first SO vec3 store of L4 redirected to the extension. In race (frame 3600):
+  AE+0x6c = 8, listener i -> kart i with K+0x1628 = i, K+0x1641 = 1, K+0x162c = i for i = 0..7 (every listener linked to its own local
+  kart), B+0x230 = 0. Frame rate the same as before step 3 (23-33 fps, Iris Xe).
+- 5P: `4 -> 5 (split 6 nLocal 5)`, L0..L4 = 5P row; env8 views 0..5 active (the empty sixth cell keeps its own state), 6..7 mask 0.
+- 4P: `4 -> 4`, no L lines, W cap 4. 1P: no H1 line, count 1, W cap 4.
+- Not seen: H8 (0x7586c) was never called in these races (callers 0xb189c, 0xb48d4, 0xb4bfc are conditional 2D player sounds that did
+  not fire), so the 2D pan of 5..8 is still unverified. Listening test and audio-thread load on hardware: open.
+

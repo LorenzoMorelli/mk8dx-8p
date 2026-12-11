@@ -65,6 +65,9 @@ namespace aud8 {
     constexpr uint32_t kSoPool = 0x7c0;                  /* SO+0x150 buffer size in 4.0.1; the extension follows it */
     static bool ok;
     static unsigned long soInit;
+    static void Install3(uintptr_t base);                /* step 3, defined at the end */
+    static uint8_t* curB;                                /* last B built (log only) */
+    static void LogListeners();                          /* step 3 frame-600 log, defined at the end */
 
     /* extension of a sound object: f32 [4] x4 for listeners 4..7 of SO+0xcc (distance), +0xdc (previous), +0xec (distance^2),
        +0xfc (doppler), then 0x40 spare bytes (SO+0x9c vec3 of listeners 4..7, step 3) */
@@ -319,6 +322,7 @@ HOOK_DEFINE_TRAMPOLINE(AudXFrameHook) {                 /* 0x8fcf8(X) (per frame
                         same ? "old kart fields null: ok" : "OLD KART FIELDS WRITTEN: missed writer");
             (void)n; (void)same;
         }
+        if (x == curX && (xFrames == 600 || xFrames % 3600 == 0)) LogListeners();   /* 600 = intro, then every minute of the race */
     }
 };
 
@@ -427,6 +431,7 @@ HOOK_DEFINE_INLINE(AudBCtorHook) {                      /* 0x7eb10 bl 0x875fc (B
     static void Callback(exl::hook::InlineCtx* c) {
         uint8_t* b = (uint8_t*)c->X[28];
         memset(b + aud8::kBArr, 0xff, 8 * 0xc);
+        aud8::curB = b;
         Logging.Log("[mk8dx-8p] aud8: B=%p (0x10e8)", b);
     }
 };
@@ -522,5 +527,230 @@ namespace aud8 {
         Logging.Log("[mk8dx-8p] aud8: step 1a installed (%d words, %d tail words, 16 hooks)", (int)(sizeof(kWords) / sizeof(C)),
                     (int)(sizeof(kTail) / sizeof(C)));
         Install1b(base);
+        Install3(base);
+    }
+}
+
+/* ---- Step 3 (docs/notes/step13_audio_listeners.md "Final plan" B): activation of 8 listeners ----
+ * Listener count N = number of locals (5..8) at the game's own count call (0x88570), index clamps #4 -> #8 on the [8] layouts of
+ * step 1, listener 4..7 follows the cell of local i (Scene viewport i -> hud8::extraVp[i-4], camera and fovy of the cell), pan and
+ * volume of 5..8 players (maintainer tables: the 4P rules of the game extended). Everything is inert while the count stays <= 4. */
+namespace aud8 {
+    static const C kClampWords3[] = {                    /* `cmp #4` before `csel …,xzr,lo` (AE 9, SO 15, M 2, X 21, B 11): new word = orig + 0x1000 (#8) */
+        {0x76798, 0x7100129f, 0}, {0x76998, 0xf10012bf, 0}, {0x76bd8, 0x7100103f, 0}, {0x76f20, 0xf100111f, 0}, {0x77ab8, 0x710012ff, 0},
+        {0x77be4, 0x710012bf, 0}, {0xbb74c, 0xf10012df, 0}, {0xbbb94, 0x7100127f, 0}, {0xbc14c, 0x710012bf, 0},
+        {0xa5ecc, 0xf100115f, 0}, {0xa6964, 0xf10012df, 0}, {0xa6984, 0xf10012df, 0}, {0xa6aac, 0xf10012df, 0}, {0xa6b58, 0xf10012bf, 0},
+        {0xa6ca4, 0xf100129f, 0}, {0xa6cfc, 0xf100129f, 0}, {0xa6d5c, 0xf100129f, 0}, {0xa6e0c, 0x7100127f, 0}, {0xa6e54, 0x7100127f, 0},
+        {0xa6eb8, 0x7100127f, 0}, {0xa7080, 0xf100129f, 0}, {0xb6e3c, 0xf100119f, 0}, {0xb9fe4, 0xf100119f, 0}, {0xba034, 0xf100119f, 0},
+        {0xaa06c, 0x7100103f, 0}, {0xaa350, 0x7100101f, 0},
+        {0x92660, 0xf100113f, 0}, {0x92670, 0xf100113f, 0}, {0x926e0, 0xf100113f, 0}, {0x927dc, 0xf100113f, 0}, {0x92814, 0x7100111f, 0},
+        {0x928ac, 0xf100129f, 0}, {0x92954, 0xf100129f, 0}, {0x92aa8, 0xf100129f, 0}, {0x92c94, 0xf100119f, 0}, {0x92ebc, 0x7100113f, 0},
+        {0x92efc, 0xf100129f, 0}, {0x9300c, 0xf100129f, 0}, {0x93178, 0xf100129f, 0}, {0x93214, 0xf100129f, 0}, {0x9368c, 0xf10012df, 0},
+        {0x93c30, 0xf100129f, 0}, {0x93cec, 0x7100129f, 0}, {0x93d38, 0x7100129f, 0}, {0x94168, 0x7100129f, 0}, {0x943e8, 0xf10012df, 0},
+        {0x94ab4, 0x710012bf, 0},
+        {0x83cac, 0x7100105f, 0}, {0x83d24, 0x7100105f, 0}, {0x83d50, 0x7100105f, 0}, {0x83d8c, 0x7100105f, 0}, {0x83e84, 0x7100127f, 0},
+        {0x83f1c, 0x7100111f, 0}, {0x8417c, 0x7100111f, 0}, {0x84198, 0x7100111f, 0}, {0x8441c, 0xf10012bf, 0}, {0x84690, 0x7100105f, 0},
+        {0x84704, 0x7100111f, 0},
+    };
+    static const C kMadd3[] = {                          /* A1: 0x76dfc AE index Rn x25 (clamped) -> x24 (unclamped): word - 0x20 */
+        {0x77188, 0x9b14572a, 0}, {0x77244, 0x9b14573a, 0}, {0x77260, 0x9b145728, 0}, {0x772c4, 0x9b145728, 0}, {0x772d8, 0x9b145728, 0},
+        {0x77314, 0x9b145728, 0}, {0x77340, 0x9b145728, 0}, {0x77370, 0x9b085728, 0}, {0x77390, 0x9b145728, 0}, {0x773c4, 0x9b145728, 0},
+        {0x773e4, 0x9b145728, 0}, {0x773fc, 0x9b145729, 0}, {0x77418, 0x9b14573c, 0}, {0x7743c, 0x9b145737, 0}, {0x77530, 0x9b145728, 0},
+        {0x77580, 0x9b145728, 0}, {0x775b8, 0x9b145728, 0}, {0x775ec, 0x9b175734, 0}, {0x77648, 0x9b175734, 0}, {0x77698, 0x9b175736, 0},
+        {0x7779c, 0x9b145728, 0},
+    };
+    static const C kBound3[] = {
+        {0x7590c, 0x71000e9f, 0x71001e9f},   /* cmp w20,#3 -> #7: 0x758ec resets / unlinks listeners 4..7 too (R1) */
+        {0x77d6c, 0x71000c3f, 0x71001c3f},   /* cmp w1,#3 -> #7: listener+0x130 update for 4..7 (R4) */
+        {0x84284, 0x71000d1f, 0x71001d1f},   /* cmp w8,#3 -> #7: B 0x8423c for 1..8 listener karts */
+        {0x84058, 0xf100115f, 0xf100215f},   /* cmp x10,#4 -> #8: BGM zone combine over 8 entries */
+    };
+    static bool ok3;
+    static int countLog, panLog[9][8], pan2dLog, kartLog[8], poseLog[8], vecLog;
+
+    /* pan / volume of 5..8 players. cols = 3 (5-6) or 4 (7-8), cell i: column i % cols, row i / cols */
+    static inline int Cols(int n) { return n <= 6 ? 3 : 4; }
+    static float OwnPan(int n, int i) {                  /* +0xec: column-major order spread over -0.75..0.75 (4P rule of the game) */
+        int c = Cols(n), k = 0;
+        for (int j = 0; j < n; j++) {
+            int cj = j % c, rj = j / c, ci = i % c, ri = i / c;
+            if (cj < ci || (cj == ci && rj < ri)) k++;
+        }
+        return -0.75f + 1.5f * k / (n - 1);
+    }
+    static float Offset(int n, int i) { int c = Cols(n); return -0.75f + 1.5f * (i % c) / (c - 1); }   /* +0xf4: centre of the column */
+    static float Offset2(int n, int i) { return i / Cols(n) ? Offset(n, i) / 3.0f : Offset(n, i); }    /* +0xe4: bottom row / 3 (4P table) */
+    static float Volume(int n) { return 0.75f - 0.05f * (n - 5); }                                   /* +0xf0: 0.75 / 0.70 / 0.65 / 0.60 */
+
+    /* AE of the running audio system, with the null checks the game's callers do not need (0x7586c is also called by menus) */
+    static uint8_t* LiveAE() {
+        if (!mk8dx::Fn<uint8_t* (*)()>(0x7e73d8)()) return nullptr;
+        uint8_t* sys = mk8dx::Fn<uint8_t* (*)()>(0x875fc)();
+        if (!sys || !*(uint8_t**)(sys + 0x2d8)) return nullptr;
+        return mk8dx::Fn<uint8_t* (*)(uint8_t*)>(0x88580)(sys);
+    }
+}
+HOOK_DEFINE_INLINE(AudCount8Hook) {                     /* H1 0x88570 bl 0x768f0(AE, count): the game's rule raceMgr+0x178 == 3 ? 3 : 4 */
+    static void Callback(exl::hook::InlineCtx* c) {
+        uint8_t* rm = race8::RaceMgr();
+        int r = rm ? *(int32_t*)(rm + 0x178) : -1, w = (int)c->W[1];
+        if (w == 4 && view8::split && rlm::sceneType == 3 && r >= 5 && r <= 8 && r == view8::nLocal) c->W[1] = r;
+        if (aud8::countLog < 32) { aud8::countLog++; Logging.Log("[mk8dx-8p] aud8: listener count %d -> %d (split %d nLocal %d race+0x178 %d scene %d)", w,
+                                                             (int)c->W[1], view8::split, view8::nLocal, r, rlm::sceneType); }
+    }
+};
+HOOK_DEFINE_INLINE(AudVp8Hook) {                        /* H2 0x772c0 cbz w8 (0x76dfc): x24 = listener i, x27 = clamp5(i) index into the Scene
+                                                           viewports at [x29-0xd0] (sp+0x30, read at 0x77190 / 0x772f8): cell i -> extraVp[i-4] */
+    static void Callback(exl::hook::InlineFloatCtx* c) {
+        int64_t i = (int64_t)c->X[24];
+        if (!view8::split || i < 4 || i >= 8) return;
+        c->X[27] = (uint64_t)(i - 4);
+        *(uintptr_t*)(c->X[29] - 0xd0) = (uintptr_t)hud8::extraVp - 0x38;
+    }
+};
+HOOK_DEFINE_INLINE(AudFovy8Hook) {                      /* H3 0x772a4 ldr x8,[x0] (0x76dfc): x0 = projection [dir+0x68][clamp4 i], vt+0x30 = fovy */
+    static void Callback(exl::hook::InlineFloatCtx* c) {
+        int64_t i = (int64_t)c->X[24];
+        if (!view8::split || !proto::active || i < 4 || i >= 8) return;
+        uint8_t* p = proto::proj[i - 4];
+        if (p && c->X[0] && *(void**)p == *(void**)c->X[0]) c->X[0] = (uintptr_t)p;
+    }
+};
+HOOK_DEFINE_TRAMPOLINE(AudPose8Hook) {                  /* H4 0xc97e8(dir, i, mtx, pos, at, f) (only caller 0x77598): listener pose from the
+                                                           director camera i (clamp4); i >= 4: the cell's camera (proto::cam, view matrix at +8,
+                                                           eye +0x38, at +0x44), same outputs as the game: at = eye, pos = eye + (at-eye)*f,
+                                                           mtx rows = view rows with translation -(R·pos) */
+    static void Callback(uint8_t* dir, int32_t i, float* mtx, float* pos, float* at, float f) {
+        if (!(aud8::ok3 && view8::split && proto::active && i >= 4 && i < view8::nLocal && i < 8)) { Orig(dir, i, mtx, pos, at, f); return; }
+        uint8_t* cam = proto::cam[i - 4];
+        uint8_t** cams = dir ? *(uint8_t***)(dir + 0x60) : nullptr;
+        uint8_t* ref = cams ? cams[0] : nullptr;
+        if (!cam || (ref && *(void**)ref != *(void**)cam)) { Orig(dir, i, mtx, pos, at, f); return; }
+        const float* E = (const float*)(cam + 0x38); const float* A = (const float*)(cam + 0x44); const float* R = (const float*)(cam + 8);
+        float p[3] = { E[0] + (A[0] - E[0]) * f, E[1] + (A[1] - E[1]) * f, E[2] + (A[2] - E[2]) * f };
+        if (at) { at[0] = E[0]; at[1] = E[1]; at[2] = E[2]; }
+        if (pos) { pos[0] = p[0]; pos[1] = p[1]; pos[2] = p[2]; }
+        if (mtx) for (int k = 0; k < 3; k++) {
+            const float* r = R + 4 * k;
+            mtx[4 * k] = r[0]; mtx[4 * k + 1] = r[1]; mtx[4 * k + 2] = r[2];
+            mtx[4 * k + 3] = -(r[0] * p[0] + r[1] * p[1] + r[2] * p[2]);
+        }
+        if (aud8::poseLog[i] < 3) { aud8::poseLog[i]++; Logging.Log("[mk8dx-8p] aud8: L%d pose from cell cam %p eye %.0f,%.0f,%.0f f %.2f", i, cam, E[0], E[1], E[2], f); }
+    }
+};
+namespace aud8 {
+    static int KartListener(uint8_t* ae, int r, int kart) {    /* R6: fallback over the cells 5..8 of the locals (j < nLocal - 4) */
+        if (r >= 0 || !view8::split) return r;
+        for (int j = 0; j < view8::nLocal - 4 && j < 4; j++)
+            if ((hud8::extraVp[j].active | 2) == 3 && hud8::extraVp[j].kart == kart) {
+                if (kartLog[4 + j] < 1) { kartLog[4 + j]++; Logging.Log("[mk8dx-8p] aud8: kart %d -> listener %d (extraVp %d)", kart, 4 + j, j); }
+                return 4 + j;
+            }
+        (void)ae; return -1;
+    }
+}
+HOOK_DEFINE_TRAMPOLINE(AudKartL8Hook) {                 /* H5 0x76bf0(ae, kart) -> listener index over Scene vp 0..3 (only caller 0xaa328,
+                                                           which rejects r >= AE+0x6c) */
+    static int32_t Callback(uint8_t* ae, int32_t kart) { return aud8::KartListener(ae, Orig(ae, kart), kart); }
+};
+HOOK_DEFINE_TRAMPOLINE(AudKartFade8Hook) {              /* H6 0x76cd4(ae, kart, v) (only caller 0xa09f0): the same unrolled lookup as 0x76bf0, then
+                                                           listener+0x13b = 1 and the listener+0x60 filter fade (0x76dc0..0x76de8) */
+    static void Callback(uint8_t* ae, int32_t kart, int32_t v) {
+        int l = view8::split ? mk8dx::Fn<int32_t (*)(uint8_t*, int32_t)>(0x76bf0)(ae, kart) : -1;   /* 0x76bf0 = Orig + H5 fallback */
+        if (l >= 4 && l < *(int32_t*)(ae + 0x6c)) {
+            ae[0x1cb + l * 0x140] = 1;
+            mk8dx::Fn<void (*)(uint8_t*, int32_t, float)>(0x7400c)(ae + 0xf0 + l * 0x140, v, 0.0f);
+            return;
+        }
+        Orig(ae, kart, v);
+    }
+};
+HOOK_DEFINE_TRAMPOLINE(AudPanVol8Hook) {                /* H7 0x758ec(listener, i, n): pan / volume fields for n listeners */
+    static void Callback(uint8_t* L, int32_t i, int32_t n) {
+        Orig(L, i, n);
+        if (n < 5 || n > 8 || i < 0 || i >= n) return;
+        float off = aud8::Offset(n, i);
+        *(float*)(L + 0xec) = aud8::OwnPan(n, i);
+        *(float*)(L + 0xf0) = aud8::Volume(n);
+        *(float*)(L + 0xf4) = off;
+        *(float*)(L + 0xf8) = 0.5f;                       /* width: the game's value in every mode */
+        *(float*)(L + 0xe4) = aud8::Offset2(n, i);        /* voices with an owner sound object (0xbb878) */
+        *(float*)(L + 0xe8) = 0.5f;
+        if (!aud8::panLog[n][i]) { aud8::panLog[n][i] = 1; Logging.Log("[mk8dx-8p] aud8: L%d n=%d pan %.3f vol %.2f off %.3f off2 %.3f width %.2f", i, n,
+                                                                      *(float*)(L + 0xec), *(float*)(L + 0xf0), off, *(float*)(L + 0xe4), 0.5f); }
+    }
+};
+HOOK_DEFINE_TRAMPOLINE(AudPan2D8Hook) {                 /* H8 0x7586c(i, n) -> own pan of 2D player sounds; the game returns 0 for n >= 5 */
+    static float Callback(int32_t i, int32_t n) {
+        float r = 0; bool mine = false;
+        if (n >= 5 && n <= 8 && i >= 0 && i < n) {
+            uint8_t* ae = aud8::LiveAE();
+            if (ae && *(int32_t*)(ae + 0x6c) == n) { r = aud8::OwnPan(n, i); mine = true; }
+        }
+        if (!mine) r = Orig(i, n);
+        if (view8::split && aud8::pan2dLog < 8) {
+            aud8::pan2dLog++;
+            Logging.Log("[mk8dx-8p] aud8: 2D pan i=%d n=%d -> %.3f%s", i, n, r, mine ? "" : " (game)");
+        }
+        return r;
+    }
+};
+HOOK_DEFINE_INLINE(AudSoVec8Hook) {                     /* H9 0xa7090 ldp s3,s4,[x9,#0x90] (0xa7008): x20 = listener i, x8 = SO + i*0xc
+                                                           (stores at +0x9c..+0xa4): entries 4..7 into the SO extension spare 0x40..0x6f */
+    static void Callback(exl::hook::InlineFloatCtx* c) {
+        int64_t i = (int64_t)c->X[20];
+        if (i < 4 || i > 7) return;
+        uint8_t* e = aud8::Ext((uint8_t*)c->X[19]);
+        c->X[8] = e ? (uintptr_t)(e + 0x40 + (i - 4) * 0xc - 0x9c) : c->X[19];
+        if (aud8::vecLog < 1) { aud8::vecLog++; Logging.Log("[mk8dx-8p] aud8: SO %p vec3 L%d -> ext", (void*)c->X[19], (int)i); }
+    }
+};
+namespace aud8 {
+    static void Install3(uintptr_t base) {
+        static const struct { uint32_t off, word; } kSite[] = {
+            {0x88570, 0x97ffb8e0}, {0x772c0, 0x34000088}, {0x772a4, 0xf9400008}, {0xc97e8, 0x93407c2b}, {0x76bf0, 0xf81e0ff3},
+            {0x76cd4, 0xf81d0ff5}, {0x758ec, 0x6dbc23e9}, {0x7586c, 0x1e2703e0}, {0xa7090, 0x2d521123},
+            /* neighbours: the registers the hooks rely on */
+            {0x8856c, 0x321e03e1}, {0x76e28, 0x910403fd}, {0x770ec, 0xf9001bf3}, {0x772b8, 0xf100171f}, {0x772bc, 0x9a9f331b},
+            {0x772a0, 0xf8797900}, {0xc97ec, 0x7100103f}, {0x77598, 0x94014894}, {0xa7088, 0x9b152509}, {0xa708c, 0x9b164d08},
+            {0x75870, 0x71000c1f},
+        };
+        if (!ok || !ok1b) { Logging.Log("[mk8dx-8p] aud8: step 3 NOT installed (step 1 missing)"); return; }
+        static_assert(sizeof(kClampWords3) / sizeof(C) == 58 && sizeof(kMadd3) / sizeof(C) == 21, "step 3 word lists");
+        auto at = [&](uint32_t off) { return *reinterpret_cast<uint32_t*>(base + off); };
+        uint32_t bad = 0;
+        for (const C& c : kClampWords3) if (!bad && at(c.off) != c.orig) bad = c.off;
+        for (const C& c : kMadd3)       if (!bad && at(c.off) != c.orig) bad = c.off;
+        for (const C& c : kBound3)      if (!bad && at(c.off) != c.orig) bad = c.off;
+        for (auto& s : kSite)           if (!bad && at(s.off) != s.word) bad = s.off;
+        if (bad) { Logging.Log("[mk8dx-8p] aud8: step 3 NOT installed (unexpected word at %x)", bad); return; }
+        exl::patch::RandomAccessPatcher rp;
+        for (const C& c : kClampWords3) rp.Write<uint32_t>(c.off, c.orig + 0x1000);
+        for (const C& c : kMadd3)       rp.Write<uint32_t>(c.off, c.orig - 0x20);
+        for (const C& c : kBound3)      rp.Write<uint32_t>(c.off, c.repl);
+        rp.Flush();
+        AudCount8Hook::InstallAtOffset(0x88570); AudVp8Hook::InstallAtOffset(0x772c0); AudFovy8Hook::InstallAtOffset(0x772a4);
+        AudPose8Hook::InstallAtOffset(0xc97e8); AudKartL8Hook::InstallAtOffset(0x76bf0); AudKartFade8Hook::InstallAtOffset(0x76cd4);
+        AudPanVol8Hook::InstallAtOffset(0x758ec); AudPan2D8Hook::InstallAtOffset(0x7586c); AudSoVec8Hook::InstallAtOffset(0xa7090);
+        ok3 = true;
+        Logging.Log("[mk8dx-8p] aud8: step 3 installed (%d words, 9 hooks)",
+                    (int)((sizeof(kClampWords3) + sizeof(kMadd3) + sizeof(kBound3)) / sizeof(C)));
+    }
+}
+namespace aud8 {
+    /* frame 600 of each X: listener count and the link of every listener (AE+0x90 + i*0x140: +0x50 K, kart at AE+0x170 + i*0x140) */
+    static void LogListeners() {
+        uint8_t* ae = LiveAE();
+        if (!ae) return;
+        int n = *(int32_t*)(ae + 0x6c);
+        Logging.Log("[mk8dx-8p] aud8: AE=%p listeners %d (split %d nLocal %d) B+0x230 %d B+0x210 %d", ae, n, view8::split, view8::nLocal,
+                    curB ? *(int32_t*)(curB + 0x230) : -9, curB ? *(int32_t*)(curB + 0x210) : -9);
+        for (int i = 0; i < n && i < 8; i++) {
+            uint8_t* k = *(uint8_t**)(ae + 0xe0 + i * 0x140);
+            Logging.Log("[mk8dx-8p] aud8: L%d kart %d K %p K+0x1628 %d K+0x1641 %d K+0x162c %d kartOf %d pan %.3f vol %.2f", i,
+                        *(int32_t*)(ae + 0x170 + i * 0x140), k, k ? *(int32_t*)(k + 0x1628) : -9, k ? k[0x1641] : -9,
+                        k ? *(int32_t*)(k + 0x162c) : -9, view8::kartOf[i], *(float*)(ae + 0x90 + i * 0x140 + 0xec),
+                        *(float*)(ae + 0x90 + i * 0x140 + 0xf0));
+        }
     }
 }
