@@ -336,7 +336,8 @@ per view (RaceViewFront), registered by the game only for slots 0..3. Arrows: th
 view). Verified in Eden at 8P, 5P and 4P, sanitizer 0 stops; not tested on hardware.
 **Corrupted graphics in some Tokyo races in Eden: emulator, not the mod** (30 Dec 2026): 3 of 21 races also without the mod; 0 of 15 with asynchronous
 shaders off (keep them off for visual tests). Table in the same note, section 4.
-**Next: issue #5** (P5/P6 sometimes do not collect coins/items, Switch): not analysed yet.
+**Issues #7 and #5: fixed by step 14, not released yet** (30 Dec 2026): objects of the other laps visible to P5-P8 on the Tour courses. Reproduced with v0.4.0
+and gone with b9bc0d8 in Eden (6P Paris); step14 note, section 5. Next: console run for #3-#7, then a release (ask before tagging).
 **Step 10 (9 Dec 2026): issue #2 "player 5 runs at a higher framerate"** (docs/notes/step10_view_phases.md). Cause [V]: the 4P
 time-slicing of the renderer's view groups (`0x3cd5c8`, phases 0,0,1,1 unrolled over 4 groups) left groups 4..7 at `0xff`: cells 5-8 were
 redrawn every frame, cells 1-4 every other frame (also more views per frame -> slower game). Fix: `ViewPhase8Hook` (trampoline

@@ -38,7 +38,7 @@ Second block (`arrow8`):
 | 4P Tokyo, complete race | arrows and finish text as before, no `arrow8` object created, 0 unmapped accesses |
 | startup | 395 / 655 trampolines, 34 `patch 7d`, no unexpected word |
 
-Not tested: 6P/7P, other courses with route arrows, hardware.
+Not tested: 7P, other courses with route arrows, hardware.
 
 ## 4. Corrupted graphics in some Tokyo races: emulator, not the mod (30 Dec 2026)
 Symptom: for a whole race the lighting is wrong (dark karts, purple road, white glow around the lights), sometimes with stretched geometry. HUD and
@@ -57,3 +57,20 @@ VS races on Tokyo loaded one after the other, speed limit off, one or more frame
 - Asynchronous shaders as the trigger: likely but not proven (7 of 48 against 0 of 15, Fisher p = 0.13) [HYPOTHESIS]. Use the default (off) for visual
   tests.
 - The "intermittent green tint" of 5 Nov (STATE.md) looks similar but was seen with asynchronous shaders off: link not verified.
+
+## 5. Issues #7 and #5: objects of the other laps visible to P5-P8 (30 Dec 2026)
+Report (#7, v0.4.0, 6P, Switch): on the Tour courses P5/P6 see the item boxes, coins, ramps and boost pads of all the laps; they cannot collect those of
+the other laps. The author says that this is also the cause of #5 (Sydney, also a Tour course).
+
+Same cause as the arrows, first two rows of the table in section 2: the reset at 0x1994dc..0x199544 applies to every map object with routes
+(+0x1d0 != 0), not only to the arrows, and hid them in views 0..3 only. The classes read among those that override vt+0x218 (0x2bd18c, 0x1c4d10) only pass
+the view on to their child objects, without a limit of 4.
+
+6P VS race on Promenade di Parigi, asynchronous shaders off [VERIFIED in Eden]:
+| code | row of item boxes before the first glide ramp, laps 1 and 2 |
+|---|---|
+| v0.4.0 | P5 and P6 see it, P1-P4 do not |
+| step 14 (b9bc0d8) | nobody sees it, as P1-P4 |
+
+With step 14, complete race of P5/P6: routes 1 -> 3 -> 2 -> 4 in the log, on lap 3 the same red arrows as P1-P4, finish text, 0 unmapped accesses.
+[HYPOTHESIS] #5 is entirely explained by this: "collected without the animation" was not reproduced. Not tested: Sydney, hardware.
