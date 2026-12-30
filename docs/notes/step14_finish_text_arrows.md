@@ -40,17 +40,20 @@ Second block (`arrow8`):
 
 Not tested: 6P/7P, other courses with route arrows, hardware.
 
-## 4. Corrupted graphics in some 5P Tokyo races (open, not caused by these changes as far as the tests show)
-Symptom: for a whole race the lighting is wrong (dark karts, purple road, white glow around the lights); once also stretched geometry. HUD and
-gameplay are normal, the log has no error, no unmapped access and no full descriptor ring. The next load is usually clean.
+## 4. Corrupted graphics in some Tokyo races: emulator, not the mod (30 Dec 2026)
+Symptom: for a whole race the lighting is wrong (dark karts, purple road, white glow around the lights), sometimes with stretched geometry. HUD and
+gameplay are normal, the log has no error and no unmapped access. The next load is usually clean.
 
-| build | 5P Tokyo races | corrupted |
-|---|---|---|
-| with these changes | 5 | 2 (4th race of a session, severe, with stretched geometry; 3rd race of another one, lighting only) |
-| before these changes (code of v0.4.0, log build) | 12 | 1 (9th race, lighting only) |
+VS races on Tokyo loaded one after the other, speed limit off, one or more frames checked per race:
 
-So the lighting form exists without these changes [VERIFIED]. The samples are too small to compare the frequencies, and the severe form was only
-seen with the new build. No path from the new code to it was found: for a view without a player 0x86f64c returns -1 and the game skips it, as it does
-for P3/P4 in a 2P race. Probably the same problem as the "intermittent green tint" of 5 Nov in STATE.md [HYPOTHESIS]. Conditions: Eden with
-asynchronous shaders ON (the maintainer's current setting, not the default) and the speed limit off. Next: same loop with asynchronous shaders off,
-then without the mod.
+| game | asynchronous shaders | races | corrupted |
+|---|---|---|---|
+| **without the mod, 4P** | on | 21 | **3** (one with stretched geometry) |
+| code of v0.4.0, 5P | on | 12 | 1 |
+| with step 14, 5P | on | 15 | 3 (one with stretched geometry) |
+| with step 14, 5P | off | 15 | 0 |
+
+- Both forms happen without the mod [VERIFIED]: the mod is not needed to trigger them.
+- Asynchronous shaders as the trigger: likely but not proven (7 of 48 against 0 of 15, Fisher p = 0.13) [HYPOTHESIS]. Use the default (off) for visual
+  tests.
+- The "intermittent green tint" of 5 Nov (STATE.md) looks similar but was seen with asynchronous shaders off: link not verified.

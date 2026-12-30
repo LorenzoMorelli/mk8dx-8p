@@ -334,8 +334,8 @@ step7b_4p_plan.md, "Correction". Tested in Eden with the virtual keyboard (eden_
 **Step 14 (30 Dec 2026): issue #6, finish text and route arrows of P5-P8** (docs/notes/step14_finish_text_arrows.md). Finish text: second HUD page
 per view (RaceViewFront), registered by the game only for slots 0..3. Arrows: three limits of 4 (route loop, initial hide, one particle effect per
 view). Verified in Eden at 8P, 5P and 4P, sanitizer 0 stops; not tested on hardware.
-**Open: corrupted graphics in some 5P Tokyo races in Eden** (wrong lighting, once stretched geometry): also happens with the code of v0.4.0 (1 race of
-12; 2 of 5 with step 14). Details and next checks in the same note, section 4.
+**Corrupted graphics in some Tokyo races in Eden: emulator, not the mod** (30 Dec 2026): 3 of 21 races also without the mod; 0 of 15 with asynchronous
+shaders off (keep them off for visual tests). Table in the same note, section 4.
 **Next: issue #5** (P5/P6 sometimes do not collect coins/items, Switch): not analysed yet.
 **Step 10 (9 Dec 2026): issue #2 "player 5 runs at a higher framerate"** (docs/notes/step10_view_phases.md). Cause [V]: the 4P
 time-slicing of the renderer's view groups (`0x3cd5c8`, phases 0,0,1,1 unrolled over 4 groups) left groups 4..7 at `0xff`: cells 5-8 were
