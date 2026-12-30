@@ -201,7 +201,7 @@ See STRUCTS.md. Quick references (4.0.1):
   8 Dec]. No graphical glitch on the console. **Not yet tested on the console: 7-8 players.**
 - **1-4P regression: done (6 Nov, with the sanitizer)**: complete 1P race with results, short 2P and 3P, 4P with pause/resume: 0 stops, no
   Eden error (step8_data (unpublished data)/eden_log_regressione_1234p_20261106.txt). Full 4-player GP verified on 5 Nov.
-- [RESOLVED 4 Nov] Arrival logo (FinishLogo) in cells 5-8: present (session of the evening of 4 Nov).
+- Arrival logo (FinishLogo) in cells 5-8: noted as present on 4 Nov, but the finish text was missing (issue #6); fixed in step 14.
 - [RESOLVED 4 Nov, step6d §15: texture descriptor ring exhausted] Flashes/stains in the 8-player race (whole white cells with cyan/magenta silhouettes, both extra and original cells: screenshots 22:40/22:41 of 3 Nov,
   not in git): present with use_asynchronous_shaders=true even with 0 unmapped reads; absent in an 8-player race with synchronous shaders.
   In that race with flashes Eden compiled only 3 new pipelines (none repeated): it is not a continuous recompilation. The user
@@ -331,11 +331,12 @@ Grand Prix: deferred to the fast PC with the 1P/4P regression. The "1-lap race" 
 ## Next action
 **Issue #4 (30 Dec 2026): P5-P8 without control from the second VS race on.** Cause [V, static] and fix (0x4fa254 back in kFlow8, 7 words):
 step7b_4p_plan.md, "Correction". Tested in Eden with the virtual keyboard (eden_autotest.md): results in the same section. Not tested on hardware.
-**Issue #6 (P5 without "Finish" text and track arrows): the missing text is REPRODUCED in Eden** (5P, 30 Dec 2026): P2-P4 show it, P5 never does
-in frames about 0.5 s apart, so the "arrival logo in cells 5-8" fix of 4 Nov does not cover this case. 8P and track arrows not checked. Start
-from 0x54fea0 (logo effect in group 0x34+slot): `FxViewGroups8Hook` already enables 0x34+v on the 2D layer of cells 5-8, so the missing group
-is NOT the explanation; next, check whether the logo is emitted at all for slot 4 and with which position/mask. Not analysed yet: issue #5
-(P5/P6 sometimes do not collect coins/items, Switch).
+**Step 14 (30 Dec 2026): issue #6, finish text and route arrows of P5-P8** (docs/notes/step14_finish_text_arrows.md). Finish text: second HUD page
+per view (RaceViewFront), registered by the game only for slots 0..3. Arrows: three limits of 4 (route loop, initial hide, one particle effect per
+view). Verified in Eden at 8P, 5P and 4P, sanitizer 0 stops; not tested on hardware.
+**Open: corrupted graphics in some 5P Tokyo races in Eden** (wrong lighting, once stretched geometry): also happens with the code of v0.4.0 (1 race of
+12; 2 of 5 with step 14). Details and next checks in the same note, section 4.
+**Next: issue #5** (P5/P6 sometimes do not collect coins/items, Switch): not analysed yet.
 **Step 10 (9 Dec 2026): issue #2 "player 5 runs at a higher framerate"** (docs/notes/step10_view_phases.md). Cause [V]: the 4P
 time-slicing of the renderer's view groups (`0x3cd5c8`, phases 0,0,1,1 unrolled over 4 groups) left groups 4..7 at `0xff`: cells 5-8 were
 redrawn every frame, cells 1-4 every other frame (also more views per frame -> slower game). Fix: `ViewPhase8Hook` (trampoline
@@ -365,7 +366,8 @@ Eden 8P/4P (water effects in all cells). Step 3 (audio8 Install3, 83 words + 9 h
 note, each linked to its own local kart; verified in Eden 8P (full race), 5P, 4P, 1P, 0 unmapped (note B.9). 2D pan hook 0x7586c not
 exercised yet.
 30 Dec 2026: 2D pan hook seen with the expected values, sanitizer 0 stops at 8P (note B.10); accepted by the maintainer without a listening test.
-**Plan (30 Dec 2026): analyse issues #5 and #6, then ONE console run for #3, #4, #5, #6 together, then the release (ask before tagging).**
+**Release v0.4.0 (30 Dec 2026)**: tag on ff542fa, zip attached by the CI; issues #3 and #4 answered and closed, verified in Eden only.
+**Plan: analyse issue #5, then ONE console run for #3, #4, #5, #6 together, then the next release (ask before tagging).**
 
 **Release v0.3.0 (10 Dec 2026)**: tag on commit bb1b3a7, zip `mk8dx-8p-release-v0.3.0.zip` attached by the CI (same subsdk9 as the
 console-tested package b47d500), release notes written with `gh`. Contains steps 10-12 (P5-P8 frame rate, race start camera, pause cursor

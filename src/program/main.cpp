@@ -345,6 +345,9 @@ namespace hud8 {
        (dump "H2: page ids without factory"), objects per viewport 5..8 in the common page (race+0x358 with 9 entries) */
     static constexpr int kIds[4] = { 0x12, 0x1d, 0x43, 0x5b };
     static constexpr int kFirstSlot2D = 18;
+    static constexpr int kIdsFront[4] = { 0x73, 0x79, 0x7e, 0x87 };    /* issue #6: RaceViewFront4..7 (finish text), never registered in retail */
+    static bool frontHooks;                                            /* FrontSlotHook installed */
+    static bool frontReg;                                              /* Front pages registered for the current race */
     static uint8_t* layer2d[4]; static float baseZ2d[4];
     static float sub2dZ[4]; static bool sub2dHave[4];                  /* original camZ of the 2D layers Sub0..3 (slots 6..9), permanent */
     static void RestoreSub2D(uint8_t* ls) {                            /* end of 8-player race: the x2 camera must not remain in 1-4P races */
@@ -416,6 +419,7 @@ namespace hud8 {
 }
 HOOK_DEFINE_TRAMPOLINE(RacePagesSetupHook) {              /* 0x406870: registers the RaceView pages per viewport; adds RaceView4..7 */
     static void Callback(uint8_t* self) {
+        hud8::frontReg = false;
         Orig(self);
         if (!view8::split || !hud8::layer2d[0]) return;
         int rid = *(int32_t*)(mk8dx::Fn<uint8_t* (*)()>(0x86f7bc)() + 8) == 4 ? 0x75 : 0x69;
@@ -431,6 +435,19 @@ HOOK_DEFINE_TRAMPOLINE(RacePagesSetupHook) {              /* 0x406870: registers
             mk8dx::Fn<void (*)(uint8_t*, int*, int)>(0x8b3cb0)(self, &id, hud8::kFirstSlot2D + j);
             Logging.Log("[mk8dx-8p] H2: RaceView%d page registered with id 0x%x on layer %d", 4 + j, id, hud8::kFirstSlot2D + j);
         }
+        /* issue #6: the finish text is in a second page per viewport, RaceViewFront (retail 0x406d74..0x406dcc, ids 0x6a + slot) */
+        uintptr_t front = *(uintptr_t*)(mk8dx::Base() + 0x1307d70);            /* as 0x406ca8 */
+        bool freeIds = true;
+        for (int id : hud8::kIdsFront) { uintptr_t f = *(uintptr_t*)(tab + 0x8 + id * 8); if (f && f != front) freeIds = false; }
+        if (!hud8::frontHooks || !freeIds) { Logging.Log("[mk8dx-8p] H2: no finish pages (hooks=%d free ids=%d)", hud8::frontHooks, freeIds); return; }
+        for (int j = 0; j < hud8::Pages(); j++) {
+            int id = hud8::kIdsFront[j];
+            *(uintptr_t*)(tab + 0x8 + id * 8) = front;
+            *(uint8_t**)(tab + 0x448 + id * 8) = self;
+            mk8dx::Fn<void (*)(uint8_t*, int*, int)>(0x8b3cb0)(self, &id, hud8::kFirstSlot2D + j);
+            Logging.Log("[mk8dx-8p] H2: RaceViewFront%d page registered with id 0x%x on layer %d", 4 + j, id, hud8::kFirstSlot2D + j);
+        }
+        hud8::frontReg = true;
     }
 };
 HOOK_DEFINE_INLINE(RaceViewSlotHook) {                    /* 0x547d5c `sub w20,w8,#0x65`: w8 = id -> slot; for the borrowed ids slot 4..7 */
@@ -439,6 +456,149 @@ HOOK_DEFINE_INLINE(RaceViewSlotHook) {                    /* 0x547d5c `sub w20,w
         if (sl >= 0) ctx->W[8] = 0x65 + sl;
     }
 };
+HOOK_DEFINE_INLINE(FrontSlotHook) {                       /* 0x548e58 `sub w20,w8,#0x6a` (onCreate of RaceViewFront): same mapping */
+    static void Callback(exl::hook::InlineCtx* ctx) {
+        for (int j = 0; j < 4; j++) if ((int)ctx->W[8] == hud8::kIdsFront[j]) { ctx->W[8] = 0x6a + 4 + j; return; }
+    }
+};
+HOOK_DEFINE_TRAMPOLINE(RacePagesShowHook) {               /* 0x5358d0(race page, on): shows/hides RaceView0..3 and RaceViewFront0..3 (unrolled) */
+    static void Callback(uint8_t* race, uint32_t on) {
+        Orig(race, on);
+        if (!view8::split || !hud8::frontReg) return;
+        auto page = mk8dx::Fn<uint8_t* (*)(int*)>(0x8bf0ec);
+        for (int j = 0; j < hud8::Pages(); j++) {
+            int id = hud8::kIds[j];
+            if (uint8_t* p = page(&id)) mk8dx::Fn<void (*)(uint8_t*, uint32_t)>(0x547bc8)(p, on & 1);
+            id = hud8::kIdsFront[j];
+            if (uint8_t* p = page(&id)) mk8dx::Fn<void (*)(uint8_t*, uint32_t)>(0x548db4)(p, on & 1);
+        }
+        Logging.Log("[mk8dx-8p] H2: pages of views 4.. show=%u", on & 1);
+    }
+};
+/* issue #6: route arrows (RouteChange objects, e.g. the Tour courses). 0x112f5c shows, for views 0..3 only (0x1131a4 `cmp x21,#4`), the
+   arrows of the route the kart is on; the object (0x28 bytes) holds just 4 states (+0x18), so those of views 4..7 are kept here. */
+namespace route8 { static int32_t shown[4] = { -1, -1, -1, -1 }; }
+HOOK_DEFINE_TRAMPOLINE(RouteArrowCtorHook) {              /* 0x112c14 (states +0x18 = -1 at 0x112dec) */
+    static void Callback(uint8_t* self) { for (int32_t& v : route8::shown) v = -1; Orig(self); }
+};
+HOOK_DEFINE_TRAMPOLINE(RouteArrowHook) {                  /* 0x112f5c, per frame */
+    static void Show(uint8_t* self, int32_t route, int on, int view) {
+        if (route < 0) return;
+        uint8_t* tab = *(uint8_t**)(self + 0x10); if (!tab) return;
+        uint8_t* e = (uint32_t)route < *(uint32_t*)(self + 8) ? tab + route * 0x10 : tab;       /* csel as 0x1130fc/0x113150 */
+        int n = *(int32_t*)e; uint8_t** objs = *(uint8_t***)(e + 8);
+        for (int i = 0; i < n; i++) if (uint8_t* o = objs[i])
+            reinterpret_cast<void (*)(uint8_t*, int, int)>((*(uintptr_t**)o)[0x218 / 8])(o, on, view);
+    }
+    static void Callback(uint8_t* self) {
+        Orig(self);
+        if (!view8::split || *(int32_t*)(self + 8) < 1) return;
+        if (mk8dx::Fn<uint8_t* (*)()>(0x3c46d4)()[0x415]) return;                               /* as 0x112f84 */
+        uint8_t* sys = mk8dx::Fn<uint8_t* (*)()>(0x7e7434)(); uint8_t* rs = sys ? *(uint8_t**)(sys + 0x190 + 4 * 8) : nullptr;
+        uint8_t* km = rs ? *(uint8_t**)(rs + 0x218) : nullptr; uint8_t* karts = km ? *(uint8_t**)(km + 0x58) : nullptr;
+        if (!karts || !*(uint8_t**)(karts + 0x48)) return;
+        uint32_t none = **(uint32_t**)(mk8dx::Base() + 0x12fa3e8);                              /* invalid key {u16, u16} */
+        for (int v = 4; v < view8::nLocal && v < 8; v++) {
+            int k = view8::kartOf[v]; if (k < 0 || k >= *(int32_t*)(karts + 0x40)) continue;
+            uint32_t key = *(uint32_t*)(*(uint8_t**)(karts + 0x48) + k * 0x78 + 0x18);          /* as 0xc9534..0xc954c */
+            int32_t route = -1;
+            if (key != none) {
+                uint8_t* paths = *(uint8_t**)(mk8dx::Fn<uint8_t* (*)()>(0x7ff7b0)() + 0x20);
+                uint8_t* pts = *(uint8_t**)(paths + (key & 0xffff) * 0x70 + 0x58);
+                route = *(int16_t*)(pts + (key >> 16) * 0x790 + 0x7a);
+            }
+            int32_t& cur = route8::shown[v - 4];
+            if (route == cur) continue;
+            Logging.Log("[mk8dx-8p] route8: view %d kart %d route %d -> %d", v, k, cur, route);
+            Show(self, cur, 0, v); Show(self, route, 1, v);
+            cur = route;
+        }
+    }
+};
+/* 0x199548, end of the reset of a map object: with routes (+0x1d0 != 0) 0x1994dc..0x199544 hides it in views 0..3 (vt+0x218(obj, 0, v), unrolled);
+   views 4..7 would start with the arrows of every route visible. */
+HOOK_DEFINE_INLINE(RouteObjResetHook) {
+    static void Callback(exl::hook::InlineCtx* ctx) {
+        uint8_t* o = reinterpret_cast<uint8_t*>(ctx->X[19]);
+        if (!view8::split || !*(int32_t*)(o + 0x1d0) || !(mk8dx::Fn<int (*)()>(0x86e520)() & 1)) return;
+        for (int v = 4; v < 8; v++) reinterpret_cast<void (*)(uint8_t*, int, int)>((*(uintptr_t**)o)[0x218 / 8])(o, 0, v);
+    }
+};
+/* The hologram arrows (vt 0x1233e80) are particle effects emitted once per view: the object holds 4 ELink users and their handles, flags and timers in one
+   block (+0x218..+0x48c: "Arrow" handles 4 x 0x48, "Light" handles 4 x 0x48, 4 users, 4 flags, 4 timers) used by loops `cmp #4`. Views 4..7 get a second
+   block: the game's own functions run again with the two blocks swapped. The second pass is recognised by the view mask of the first user (1 << 4). */
+namespace arrow8 {
+    static constexpr int kOff = 0x218, kSize = 0x48c - 0x218, kMax = 64;
+    struct Ext { uint8_t* obj; uint8_t* blk; };
+    static Ext ext[kMax]; static int next;                 /* ring: entries of earlier courses are overwritten, oldest first */
+    static uint8_t* Find(uint8_t* o) { for (const Ext& e : ext) if (e.obj == o) return e.blk; return nullptr; }
+    static void Swap(uint8_t* o, uint8_t* b) {
+        uint8_t t[kSize]; memcpy(t, o + kOff, kSize); memcpy(o + kOff, b, kSize); memcpy(b, t, kSize);
+    }
+    static uint8_t*& User(uint8_t* b, int j) { return *(uint8_t**)(b + (0x458 - kOff) + j * 8); }
+    static uint16_t& Mask(uint8_t* user) { return *(uint16_t*)(*(uint8_t**)(user + 0x120) + 0xf8); }
+    static bool Second(uint8_t* o) { uint8_t* u = *(uint8_t**)(o + 0x458); return u && *(uint8_t**)(u + 0x120) && Mask(u) == 1 << 4; }
+}
+HOOK_DEFINE_TRAMPOLINE(ArrowCreateHook) {                 /* 0x2ff32c(obj, name, user name): creates the 4 users (0x2ff374..0x2ff458) */
+    static void Callback(uint8_t* o, const char* name, const char* user) {
+        for (auto& e : arrow8::ext) if (e.obj == o) e = {};                                     /* address reused from an earlier course */
+        Orig(o, name, user);
+        if (!view8::split || !*(uint8_t**)(o + 0x470)) return;
+        struct { const char* name; int32_t a, b; uint8_t c; uint8_t pad[7]; uint64_t d; } desc = { name, 3, 3, 0, {}, 0 };   /* as 0x2ff354 */
+        if (!(mk8dx::Fn<int (*)(void*)>(0x8c9ef4)(&desc) & 1)) return;
+        auto alloc = mk8dx::Fn<uint8_t* (*)(size_t)>(0x5fa960);
+        uint8_t* b = alloc(arrow8::kSize); if (!b) return;
+        memset(b, 0, arrow8::kSize);
+        for (int j = 0; j < 8; j++) mk8dx::Fn<void (*)(uint8_t*)>(0x8c8704)(b + j * 0x48);      /* handle ctors, as 0x2fe044..0x2fe07c */
+        for (int j = 0; j < 4; j++) {
+            uint8_t* u = alloc(0x278); if (!u) return;
+            mk8dx::Fn<void (*)(uint8_t*, void*)>(0x8ca144)(u, &desc);
+            mk8dx::Fn<void (*)(uint8_t*, void*, void*, const char*, void*)>(0x8cab08)(u, o + 0xf0, *(void**)(o + 0x40), user, nullptr);
+            arrow8::User(b, j) = u;
+        }
+        Logging.Log("[mk8dx-8p] arrow8: %p views 4..7 ready (entry %d)", o, arrow8::next);
+        arrow8::ext[arrow8::next] = { o, b }; arrow8::next = (arrow8::next + 1) % arrow8::kMax;
+    }
+};
+HOOK_DEFINE_TRAMPOLINE(ArrowInitHook) {                   /* 0x2fe7bc: binds the handles, view masks 1, 2, 4, 8 (users+0x120 -> +0xf8) */
+    static void Callback(uint8_t* o) {
+        Orig(o);
+        uint8_t* b = arrow8::Find(o); if (!b) return;
+        arrow8::Swap(o, b); Orig(o); arrow8::Swap(o, b);
+        for (int j = 0; j < 4; j++) arrow8::Mask(arrow8::User(b, j)) = 1 << (4 + j);
+    }
+};
+HOOK_DEFINE_TRAMPOLINE(ArrowResetHook) {                  /* 0x2fe0ac: placement on the ground, then the loop 0x2fe620..0x2fe78c per view */
+    static void Callback(uint8_t* o) {
+        Orig(o);
+        uint8_t* b = arrow8::Find(o); if (!b) return;
+        for (int j = 0; j < 4; j++) {                      /* not emitted, timer -1: the next calc emits with the new matrix */
+            b[0x478 - arrow8::kOff + j] = 0; *(int32_t*)(b + 0x47c - arrow8::kOff + j * 4) = -1;
+            uint8_t* u = arrow8::User(b, j); reinterpret_cast<void (*)(uint8_t*)>((*(uintptr_t**)u)[0xc0 / 8])(u);
+        }
+    }
+};
+HOOK_DEFINE_TRAMPOLINE(ArrowCalcHook) {                   /* 0x2fe8b0, per frame: emits/stops the effect of each view, calc of the users */
+    static void Callback(uint8_t* o) {
+        int32_t phase = *(int32_t*)(o + 0x204);            /* the only state that advances outside the block (0x2fe994) */
+        Orig(o);
+        uint8_t* b = arrow8::Find(o); if (!b) return;
+        *(int32_t*)(o + 0x204) = phase;
+        arrow8::Swap(o, b); Orig(o); arrow8::Swap(o, b);
+    }
+};
+HOOK_DEFINE_TRAMPOLINE(ArrowStopHook) {                   /* 0x2ff194: hides the object in every view and stops its effects once (+0x214) */
+    static void Callback(uint8_t* o) {
+        uint8_t on = o[0x214];
+        Orig(o);
+        uint8_t* b = arrow8::Find(o); if (!b || !on || o[0x214]) return;
+        for (int v = 4; v < 8; v++) mk8dx::Fn<void (*)(uint8_t*, int, int)>(0x19bf14)(o, 0, v);
+        o[0x214] = on; arrow8::Swap(o, b); Orig(o); arrow8::Swap(o, b);
+    }
+};
+/* the two uses of the loop index as a view in 0x2fe8b0: `mov w1,w20` becomes `orr w1,w20,w1`, w1 = 4 in the second pass */
+HOOK_DEFINE_INLINE(ArrowViewHook0) { static void Callback(exl::hook::InlineCtx* ctx) { ctx->W[1] = arrow8::Second(reinterpret_cast<uint8_t*>(ctx->X[19])) ? 4 : 0; } };
+HOOK_DEFINE_INLINE(ArrowViewHook1) { static void Callback(exl::hook::InlineCtx* ctx) { ctx->W[1] = arrow8::Second(reinterpret_cast<uint8_t*>(ctx->X[19])) ? 4 : 0; } };
 HOOK_DEFINE_TRAMPOLINE(LocalSlotToVpHook) {               /* 0x86eb84(slot) -> viewport: 4..7 -> 5..8 with split */
     static int32_t Callback(int32_t slot) { if (slot >= 4 && slot < 8) return view8::split && slot < view8::nLocal ? 5 + (slot - 4) : -1; return Orig(slot); }
 };
@@ -1052,6 +1212,14 @@ namespace proto {
                     if (pj && *(int32_t*)(pj + 0x120) == 2 && hud8::openFlag >= 0) {
                         Logging.Log("[mk8dx-8p] H2: opening page 0x%x (RaceView%d) with 0x8b21dc flag=%d", id, 4 + j, hud8::openFlag);
                         mk8dx::Fn<void (*)(int32_t*, uint32_t)>(0x8b21dc)(&id, (uint32_t)hud8::openFlag);
+                    }
+                }
+                int idf = 0x6a; uint8_t* pf = hud8::frontReg ? mk8dx::Fn<uint8_t* (*)(int*)>(0x8bf0ec)(&idf) : nullptr;
+                if (pf && *(int32_t*)(pf + 0x120) == 4) for (int j = 0; j < hud8::Pages(); j++) {   /* issue #6: finish pages, as 0x533ae4..0x533cf8 */
+                    int id = hud8::kIdsFront[j]; uint8_t* pj = mk8dx::Fn<uint8_t* (*)(int*)>(0x8bf0ec)(&id);
+                    if (pj && *(int32_t*)(pj + 0x120) == 2) {
+                        Logging.Log("[mk8dx-8p] H2: opening page 0x%x (RaceViewFront%d)", id, 4 + j);
+                        mk8dx::Fn<void (*)(int32_t*, uint32_t)>(0x8b21dc)(&id, 1);
                     }
                 }
             }
@@ -5595,6 +5763,28 @@ extern "C" void exl_main(void* x0, void* x1) {
             if (*reinterpret_cast<uint32_t*>(base + 0x8b21dc) == 0xd10103ff) PageOpenHook::InstallAtOffset(0x8b21dc);
             RacePagesSetupHook::InstallAtOffset(0x406870);
             RaceViewSlotHook::InstallAtOffset(0x547d5c);
+            /* issue #6: finish text pages and route arrows of views 4..7 */
+            if (*reinterpret_cast<uint32_t*>(base + 0x548e58) == 0x5101a914 && *reinterpret_cast<uint32_t*>(base + 0x5358d0) == 0xd10103ff) {
+                FrontSlotHook::InstallAtOffset(0x548e58);
+                RacePagesShowHook::InstallAtOffset(0x5358d0);
+                hud8::frontHooks = true;
+            } else Logging.Log("[mk8dx-8p] H2: unexpected words, finish pages NOT activated");
+            if (*reinterpret_cast<uint32_t*>(base + 0x112f5c) == 0xd101c3ff && *reinterpret_cast<uint32_t*>(base + 0x112c14) == 0xd101c3ff) {
+                RouteArrowCtorHook::InstallAtOffset(0x112c14);
+                RouteArrowHook::InstallAtOffset(0x112f5c);
+                static const struct { uintptr_t off; uint32_t word; } w8[] = {{0x199548, 0xf9400268}, {0x2ff32c, 0xd10143ff}, {0x2fe7bc, 0xf81d0ff5}, {0x2fe0ac, 0xd10303ff},
+                    {0x2fe8b0, 0xfc160fee}, {0x2ff194, 0xf81a0ffb}, {0x2fea7c, 0x2a1403e1}, {0x2fed8c, 0x2a1403e1}};
+                bool ok8 = true;
+                for (const auto& x : w8) if (*reinterpret_cast<uint32_t*>(base + x.off) != x.word) { ok8 = false; Logging.Log("[mk8dx-8p] arrow8: unexpected word at %lx", x.off); }
+                if (ok8) {
+                    input::Patch(0x2fea7c, 0x2a1403e1, 0x2a010281, "arrow8 0x2fea7c view = index | w1");
+                    input::Patch(0x2fed8c, 0x2a1403e1, 0x2a010281, "arrow8 0x2fed8c view = index | w1");
+                    ArrowViewHook0::InstallAtOffset(0x2fea7c); ArrowViewHook1::InstallAtOffset(0x2fed8c);
+                    RouteObjResetHook::InstallAtOffset(0x199548);
+                    ArrowCreateHook::InstallAtOffset(0x2ff32c); ArrowInitHook::InstallAtOffset(0x2fe7bc); ArrowResetHook::InstallAtOffset(0x2fe0ac);
+                    ArrowCalcHook::InstallAtOffset(0x2fe8b0); ArrowStopHook::InstallAtOffset(0x2ff194);
+                }
+            } else Logging.Log("[mk8dx-8p] route8: unexpected words, route arrows NOT activated");
             LocalSlotToVpHook::InstallAtOffset(0x86eb84);
             LocalSlotToKartHook::InstallAtOffset(0x86eb1c);
             /* step 7c (report/step7c_spectator.md): fifth camera controller for the empty cell with 5/7 locals, all or nothing */
