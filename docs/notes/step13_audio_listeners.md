@@ -1024,3 +1024,8 @@ every run below.
 - Not seen: H8 (0x7586c) was never called in these races (callers 0xb189c, 0xb48d4, 0xb4bfc are conditional 2D player sounds that did
   not fire), so the 2D pan of 5..8 is still unverified. Listening test and audio-thread load on hardware: open.
 
+### B.10 Second run (Eden, 30 Dec 2026, AMD Radeon 890M, automated, see eden_autotest.md)
+[V log] 8P, 5P, 4P, 3P, 1P VS races, 6P battle and 5P GP in one session: listener count = number of locals in every race, each listener linked
+to its own kart, 0 `Unmapped`, no crash. H8 (2D pan, 0x7586c) now seen for i = 0..7 at n = 8: values equal to the 8P row. First GDB sanitizer
+run with 8 listeners (two 8P races, quit to the menu): 0 stops. The maintainer accepts issue #3 on this evidence, without a listening test
+(single sounds are hard to tell apart in a race); audio-thread load on hardware to be checked in the final console run.

@@ -5354,7 +5354,8 @@ extern "C" void exl_main(void* x0, void* x1) {
         {   /* original flow with N = 8: default local players 8 (0x869180 at 0x4f9e6c/0x4fa260) and the count limit of menu mode 8
                (0x86f074 and inline copies): settings+0x180 = 8, KartUnit/handlers/resource slots at 8 created by the game code */
             static const struct { uint32_t off, orig, repl; } kFlow8[] = {
-                {0x4f9e60, 0x321e03e1, 0x321d03e1},   /* orr w1, wzr, #4 -> #8   0x869180(rm, N) at startup */
+                {0x4f9e60, 0x321e03e1, 0x321d03e1},   /* orr w1, wzr, #4 -> #8   0x869180(rm, N) at the scene change */
+                {0x4fa254, 0x321e03e1, 0x321d03e1},   /* orr w1, wzr, #4 -> #8   0x869180(rm, N) on entering the menu: 0x869760 can only trim the locals to N (issue #4) */
                 {0x86edd4, 0x321e03eb, 0x321d03eb},   /* orr w11, wzr, #4 -> #8  mode 5 limit (0x86edb4) */
                 {0x86f080, 0x321e03eb, 0x321d03eb},   /* orr w11, wzr, #4 -> #8  mode 5 limit (0x86f074) */
                 {0x86f4ec, 0x321e03eb, 0x321d03eb},   /* orr w11, wzr, #4 -> #8  mode 5 limit (0x86f474) */
@@ -5364,7 +5365,7 @@ extern "C" void exl_main(void* x0, void* x1) {
             bool ok = true;
             for (auto& c : kFlow8) if (*reinterpret_cast<uint32_t*>(base + c.off) != c.orig) { ok = false; Logging.Log("[mk8dx-8p] m3d8: unexpected word at %x", c.off); }
             if (ok) { exl::patch::RandomAccessPatcher rp; for (auto& c : kFlow8) rp.Write<uint32_t>(c.off, c.repl); }
-            Logging.Log("[mk8dx-8p] m3d8: flow at 8 %s (6 words)", ok ? "active" : "NOT active");
+            Logging.Log("[mk8dx-8p] m3d8: flow at 8 %s (7 words)", ok ? "active" : "NOT active");
         }
         DrawObjHook::InstallAtOffset(0x6e2430);
         if (*reinterpret_cast<uint32_t*>(base + 0x6044a8) == 0xa9be4ff4) GfxDeviceCtorHook::InstallAtOffset(0x6044a8);   /* step 6d T11 */

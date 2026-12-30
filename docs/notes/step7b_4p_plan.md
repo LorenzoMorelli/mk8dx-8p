@@ -259,3 +259,24 @@ if (w22 <= 3)                                 if (w22 <= 7)              // 0x4b
 Applied: kFlow8 = 6 words (0x4f9e60 #8, limits 0x86edd4/0x86f080/0x86f4ec, H1 0x4b865c `cmp #7`, H2 0x4b8674 `cmp #8`), 0x4fa254 removed.
 User's test in the same session: 4P -> kart OK, 8P -> previews and kart OK, 4P -> kart OK, 3P -> kart OK (2P not tested).
 Log: a single `KartDirInit -> n=8`, "C: sel0" lines at every entry into the karts, 0 guards, 0 crashes; only the -1 of Arm (acquire failed, §7 of the records plan).
+
+## Correction (30 Dec 2026): (R) was wrong, the word 0x4fa254 is needed (issue #4)
+[V, static] With (R) the call at 0x4fa260 is `0x869180(rm, 4)`: entries 4..7 become type 2 and lose their GamePlayer (`0x864fcc`). When the menu
+is entered to continue a series, no Ng button follows: 0x499f48 (cfg+0x1fb0 = 2) calls 0x4fc2c0, whose `0x869760(rm, cfg+0x1fa4)` at
+0x4fc630 handles only entries that are still human (+0x44 = 0). It can only trim the locals to N, never add any, so P5-P8 stayed CPU from the
+second VS race on. In the original 4 is the capacity trimmed to N; with 8 the capacity is 8. The same trim exists at 0x4fb6cc (cfg+0x1fb0 = 1),
+0x4fcf44 and 0x4fd35c [H: other modes had the same defect].
+Applied: 0x4fa254 `321e03e1` -> `321d03e1` back in kFlow8 (7 words). The 4P block was caused by the visible units 4..7 and is
+handled by H1/H2, not by (R). Proposed by the reporters in issue #4 (tested there in Ryubing and Eden as an IPS patch).
+
+### Results in Eden (30 Dec 2026, log build, automated) [V]
+| case | result |
+|---|---|
+| VS 8P | races 1-3: 8 locals in every race; P5-P8 checked one by one in race 2 (rear view on their own key); points add up; quit from the pause OK |
+| VS 5P, 4P, 3P, 1P after 8P in the same session | race 1 finished, race 2 started with the right number of locals; P5 responds in race 2 (5P); selection and kart screens OK |
+| Battle 6P | round 1 finished, round 2: 6 locals, P5 and P6 respond |
+| GP 5P | race 1 finished, P5 responds in race 2; quit, second GP: P5 responds. Full cup not played |
+| log | 0 `Unmapped`, no crash |
+| Sanitizer (GDB stub), VS 8P | race 1 finished, race 2: P5-P8 respond, quit to the menu: 0 stops. The only `Unmapped` line is gdb's own read when it connects |
+
+Not tested: 2P, 6P/7P in VS, a full cup, hardware.

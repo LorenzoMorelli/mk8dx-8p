@@ -329,6 +329,13 @@ with a full race; remaining: C1 row colours P5-P8 (8 palette, step 5b), C2 point
 Grand Prix: deferred to the fast PC with the 1P/4P regression. The "1-lap race" helper (D1/D2) was tried and removed at the user's request.
 
 ## Next action
+**Issue #4 (30 Dec 2026): P5-P8 without control from the second VS race on.** Cause [V, static] and fix (0x4fa254 back in kFlow8, 7 words):
+step7b_4p_plan.md, "Correction". Tested in Eden with the virtual keyboard (eden_autotest.md): results in the same section. Not tested on hardware.
+**Issue #6 (P5 without "Finish" text and track arrows): the missing text is REPRODUCED in Eden** (5P, 30 Dec 2026): P2-P4 show it, P5 never does
+in frames about 0.5 s apart, so the "arrival logo in cells 5-8" fix of 4 Nov does not cover this case. 8P and track arrows not checked. Start
+from 0x54fea0 (logo effect in group 0x34+slot): `FxViewGroups8Hook` already enables 0x34+v on the 2D layer of cells 5-8, so the missing group
+is NOT the explanation; next, check whether the logo is emitted at all for slot 4 and with which position/mask. Not analysed yet: issue #5
+(P5/P6 sometimes do not collect coins/items, Switch).
 **Step 10 (9 Dec 2026): issue #2 "player 5 runs at a higher framerate"** (docs/notes/step10_view_phases.md). Cause [V]: the 4P
 time-slicing of the renderer's view groups (`0x3cd5c8`, phases 0,0,1,1 unrolled over 4 groups) left groups 4..7 at `0xff`: cells 5-8 were
 redrawn every frame, cells 1-4 every other frame (also more views per frame -> slower game). Fix: `ViewPhase8Hook` (trampoline
@@ -357,7 +364,8 @@ W step (env8, b0e7690): course environment effects object W with capacity 8, vie
 Eden 8P/4P (water effects in all cells). Step 3 (audio8 Install3, 83 words + 9 hooks): 8 listeners with the pan/volume table of the
 note, each linked to its own local kart; verified in Eden 8P (full race), 5P, 4P, 1P, 0 unmapped (note B.9). 2D pan hook 0x7586c not
 exercised yet.
-Next: listening test by the maintainer (1/4/5/8P), then audio-thread load on hardware; reply to issue #3 after the fix; ask before tagging.
+30 Dec 2026: 2D pan hook seen with the expected values, sanitizer 0 stops at 8P (note B.10); accepted by the maintainer without a listening test.
+**Plan (30 Dec 2026): analyse issues #5 and #6, then ONE console run for #3, #4, #5, #6 together, then the release (ask before tagging).**
 
 **Release v0.3.0 (10 Dec 2026)**: tag on commit bb1b3a7, zip `mk8dx-8p-release-v0.3.0.zip` attached by the CI (same subsdk9 as the
 console-tested package b47d500), release notes written with `gh`. Contains steps 10-12 (P5-P8 frame rate, race start camera, pause cursor
