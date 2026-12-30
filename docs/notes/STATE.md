@@ -330,14 +330,18 @@ Grand Prix: deferred to the fast PC with the 1P/4P regression. The "1-lap race" 
 
 ## Next action
 **Issue #4 (30 Dec 2026): P5-P8 without control from the second VS race on.** Cause [V, static] and fix (0x4fa254 back in kFlow8, 7 words):
-step7b_4p_plan.md, "Correction". Tested in Eden with the virtual keyboard (eden_autotest.md): results in the same section. Not tested on hardware.
+step7b_4p_plan.md, "Correction". Tested in Eden with the virtual keyboard (eden_autotest.md): results in the same section. Console: OK [reported by the user, 30 Dec].
 **Step 14 (30 Dec 2026): issue #6, finish text and route arrows of P5-P8** (docs/notes/step14_finish_text_arrows.md). Finish text: second HUD page
 per view (RaceViewFront), registered by the game only for slots 0..3. Arrows: three limits of 4 (route loop, initial hide, one particle effect per
-view). Verified in Eden at 8P, 5P and 4P, sanitizer 0 stops; not tested on hardware.
+view). Verified in Eden at 8P, 6P, 5P and 4P, sanitizer 0 stops; console: OK [reported by the user, 30 Dec].
 **Corrupted graphics in some Tokyo races in Eden: emulator, not the mod** (30 Dec 2026): 3 of 21 races also without the mod; 0 of 15 with asynchronous
-shaders off (keep them off for visual tests). Table in the same note, section 4.
-**Issues #7 and #5: fixed by step 14, not released yet** (30 Dec 2026): objects of the other laps visible to P5-P8 on the Tour courses. Reproduced with v0.4.0
-and gone with b9bc0d8 in Eden (6P Paris); step14 note, section 5. Next: console run for #3-#7, then a release (ask before tagging).
+shaders off (keep them off for visual tests). Table in the same note, section 4. **Known emulator defect, documented only to recognise it: fixing it is NOT
+a goal of the mod and it is not an issue** [decided by the maintainer, 30 Dec].
+**Issues #7 and #5: fixed by step 14** (30 Dec 2026): objects of the other laps visible to P5-P8 on the Tour courses. Reproduced with v0.4.0 and gone with
+b9bc0d8 in Eden (6P Paris); step14 note, section 5. Console, diagnostic build 18b8c60: "everything looks perfect" [reported by the user, 30 Dec].
+**Release v0.4.1 (30 Dec 2026)**: #5, #6 and #7. Open points without an issue: item collected without the animation (mentioned in #5, not reproduced),
+rare ~2 s input delay with many controllers (mentioned in #5, Bluetooth suspected, not analysed), invisible P5/P6 kart (4 Dec, not seen again).
+Not tested: 7P with step 14, 7-8 players on the console, races in Eden with the release build of this version (startup and menu only).
 **Step 10 (9 Dec 2026): issue #2 "player 5 runs at a higher framerate"** (docs/notes/step10_view_phases.md). Cause [V]: the 4P
 time-slicing of the renderer's view groups (`0x3cd5c8`, phases 0,0,1,1 unrolled over 4 groups) left groups 4..7 at `0xff`: cells 5-8 were
 redrawn every frame, cells 1-4 every other frame (also more views per frame -> slower game). Fix: `ViewPhase8Hook` (trampoline

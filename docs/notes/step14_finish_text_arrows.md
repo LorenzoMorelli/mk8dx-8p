@@ -38,7 +38,7 @@ Second block (`arrow8`):
 | 4P Tokyo, complete race | arrows and finish text as before, no `arrow8` object created, 0 unmapped accesses |
 | startup | 395 / 655 trampolines, 34 `patch 7d`, no unexpected word |
 
-Not tested: 7P, other courses with route arrows, hardware.
+Console (diagnostic build 18b8c60): OK [reported by the user, 30 Dec]. Not tested: 7P, other courses with route arrows.
 
 ## 4. Corrupted graphics in some Tokyo races: emulator, not the mod (30 Dec 2026)
 Symptom: for a whole race the lighting is wrong (dark karts, purple road, white glow around the lights), sometimes with stretched geometry. HUD and
@@ -53,6 +53,7 @@ VS races on Tokyo loaded one after the other, speed limit off, one or more frame
 | with step 14, 5P | on | 15 | 3 (one with stretched geometry) |
 | with step 14, 5P | off | 15 | 0 |
 
+- Known emulator defect, documented only to recognise it if it comes back: not an issue and not a goal of the mod.
 - Both forms happen without the mod [VERIFIED]: the mod is not needed to trigger them.
 - Asynchronous shaders as the trigger: likely but not proven (7 of 48 against 0 of 15, Fisher p = 0.13) [HYPOTHESIS]. Use the default (off) for visual
   tests.
@@ -73,4 +74,4 @@ the view on to their child objects, without a limit of 4.
 | step 14 (b9bc0d8) | nobody sees it, as P1-P4 |
 
 With step 14, complete race of P5/P6: routes 1 -> 3 -> 2 -> 4 in the log, on lap 3 the same red arrows as P1-P4, finish text, 0 unmapped accesses.
-[HYPOTHESIS] #5 is entirely explained by this: "collected without the animation" was not reproduced. Not tested: Sydney, hardware.
+[HYPOTHESIS] #5 is entirely explained by this: "collected without the animation" was not reproduced. Console: OK [reported by the user, 30 Dec].
