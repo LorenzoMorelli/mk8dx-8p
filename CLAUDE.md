@@ -19,8 +19,9 @@ Read [PLAN.md](PLAN.md) (architecture) and [STRUCTS.md](STRUCTS.md) (reconstruct
   word, hook type, registers), then ask for confirmation, then implement and verify. Ask before any workaround or alternative approach.
 - **Visual comparisons** are made against Switch 2 reference screenshots, normalised to 1280×720 and measured in pixels, not by eye.
   P5–P8 colours follow the Switch 2 results screen (cursor ColorChange frames 7..10: red, blue, purple, orange).
-- **Testing:** the maintainer drives the menus and writes "fatto"; never send virtual input. Screenshots are taken by the maintainer
-  (Ctrl+P in Eden). Give test instructions as short, numbered, self-contained steps.
+- **Testing:** either the maintainer drives the menus and writes "fatto" (screenshots with Ctrl+P in Eden), or, when the maintainer
+  authorises it, the assistant drives Eden with the virtual keyboard: follow [docs/notes/eden_autotest.md](docs/notes/eden_autotest.md) and
+  always put Eden back at the end (`tools/debug/eden-state.sh backup` / `restore`). Give test instructions as short, numbered, self-contained steps.
   Eden input config used for 8-player tests: all 8 players share the same keys except stick-down (P1–P2 = S, P3..P8 = keys 3..8).
 - **Eden settings stay at their defaults** (asynchronous shaders OFF), changed only for a targeted test and restored afterwards.
 - **Subagents:** Opus only for analysis that needs reasoning (disassembly hypotheses, patch plans, crash diagnosis, structure
